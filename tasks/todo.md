@@ -105,9 +105,9 @@ das últimas 6h, com preço até ~5 divine, em tabela no terminal.
 Windows para rodar `npm start` no logon e reiniciar se o processo cair.
 
 **Aceite:**
-- [ ] `npm run install-task` cria a tarefa
+- [x] `npm run install-task` cria a tarefa
 - [ ] Depois de reiniciar o PC, o coletor volta sozinho
-- [ ] Se o processo for encerrado à força, ele reinicia em até 5 min
+- [x] Se o processo for encerrado à força, ele reinicia em até 5 min
 
 **Verificação:**
 - [ ] Reiniciar o PC e conferir no log o novo ciclo
