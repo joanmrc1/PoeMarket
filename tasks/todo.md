@@ -49,9 +49,9 @@ coleta única que grava cada moeda **só se mudou** desde a última leitura.
 vão para `logs/collector.log`, e o loop continua.
 
 **Aceite:**
-- [ ] Coleta a cada 5 min sem encerrar o processo
+- [x] Coleta a cada 5 min sem encerrar o processo
 - [ ] Com a internet desligada, registra o erro e volta a gravar quando ela volta
-- [ ] O log registra cada ciclo (OK/erro, quantas linhas gravadas)
+- [x] O log registra cada ciclo (OK/erro, quantas linhas gravadas)
 
 **Verificação:**
 - [ ] Rodar 30 min, desligar o Wi-Fi por 10 min, conferir o log e o banco

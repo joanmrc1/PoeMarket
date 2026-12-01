@@ -1,7 +1,9 @@
+import { appendFileSync, mkdirSync } from 'node:fs';
 import { fetchOverview } from './ninja.js';
 import { openDb, lastPrices, insertPrices } from './db.js';
 
 export const CONFIG = {
+  intervalMs: 5 * 60 * 1000,
   league: 'Forbidden Rites', // shortcut: fixed league, T4 picks it automatically
   // shortcut: poe.ninja has no type index; list found by probing on 01/12/2026, re-probe each season
   types: ['Currency', 'Fragments', 'Runes', 'Essences', 'SoulCores', 'Idols', 'Ritual',
@@ -48,9 +50,33 @@ export async function collectOnce({ db, league = CONFIG.league, types = CONFIG.t
   return { saved: rows.length, errors };
 }
 
-if (process.argv[2] === 'once') {
+function log(line) {
+  const msg = `${new Date().toISOString()} ${line}`;
+  console.log(msg);
+  try {
+    mkdirSync('logs', { recursive: true });
+    appendFileSync('logs/collector.log', msg + '\n');
+  } catch {} // a log write failure must never stop collection
+}
+
+async function cycle(db) {
+  try {
+    const { saved, errors } = await collectOnce({ db });
+    log(`${errors.length ? 'PARTIAL' : 'OK'} saved=${saved}${errors.length ? ` errors: ${errors.join('; ')}` : ''}`);
+    return errors.length === 0;
+  } catch (e) {
+    log(`ERROR ${e.message}`);
+    return false;
+  }
+}
+
+const mode = process.argv[2];
+if (mode === 'once') {
+  if (!(await cycle(openDb()))) process.exitCode = 1;
+} else if (mode === 'loop') {
   const db = openDb();
-  const { saved, errors } = await collectOnce({ db });
-  console.log(`${new Date().toISOString()} saved ${saved} rows${errors.length ? `, errors: ${errors.join('; ')}` : ''}`);
-  if (errors.length) process.exitCode = 1;
+  log(`START interval=${CONFIG.intervalMs / 1000}s league=${CONFIG.league}`);
+  // setTimeout after each cycle (not setInterval) so a slow cycle never overlaps the next.
+  const run = async () => { await cycle(db); setTimeout(run, CONFIG.intervalMs); };
+  run();
 }
