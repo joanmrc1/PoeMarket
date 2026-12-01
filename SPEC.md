@@ -1,6 +1,6 @@
 # Spec: PoeMarket Coletor — V1
 
-Status: proposed
+Status: approved (01/12/2026)
 
 ## Objective
 
@@ -35,7 +35,7 @@ Contexto completo: [docs/ideas/poemarket.md](docs/ideas/poemarket.md)
 
 ## Tech Stack
 
-- **Node.js 24 LTS**: `fetch`, `node:sqlite` e `node:test` já vêm embutidos, então o projeto
+- **Node.js 26 LTS**: `fetch`, `node:sqlite` e `node:test` já vêm embutidos, então o projeto
   tem **zero dependências**.
 - **SQLite** (arquivo local `data/poemarket.db`).
 - **Agendador de Tarefas do Windows** para iniciar com o sistema.
