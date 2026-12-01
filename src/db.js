@@ -46,3 +46,7 @@ export function insertPrices(db, rows) {
     throw e;
   }
 }
+
+export function firstSeen(db, league) {
+  return db.prepare('SELECT MIN(ts) AS ts FROM prices WHERE league = ?').get(league).ts ?? null;
+}

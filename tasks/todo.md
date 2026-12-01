@@ -67,12 +67,12 @@ liga no poe.ninja ou, sem ela, pelo primeiro dia coletado). O coletor escolhe
 a liga atual da season a cada ciclo, então troca sozinho no dia 11/12.
 
 **Aceite:**
-- [ ] Coluna `season_day` preenchida corretamente
-- [ ] Escolha da liga ignora Standard/Hardcore e pega a liga de trade atual
-- [ ] Testes: cálculo do dia e escolha da liga, com a fixture e uma fixture simulando a liga nova
+- [x] Coluna `season_day` preenchida corretamente
+- [x] Escolha da liga ignora Standard/Hardcore e pega a liga de trade atual
+- [x] Testes: cálculo do dia e escolha da liga, com a fixture e uma fixture simulando a liga nova
 
 **Verificação:**
-- [ ] `npm test` passa
+- [x] `npm test` passa
 
 **Dependências:** T2
 **Arquivos:** `src/collector.js`, `src/db.js`, `test/season.test.js`, `test/fixtures/`

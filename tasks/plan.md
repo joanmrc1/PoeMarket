@@ -43,7 +43,7 @@ T1 API poe.ninja (fixture real)
 
 ### Fase 2: Rodar sem parar (02–04/12)
 - [ ] T3: Loop contínuo, tolerante a falhas, com log
-- [ ] T4: Dia da season e troca automática de liga
+- [x] T4: Dia da season e troca automática de liga
 
 ### Checkpoint B: começa a coleta real na season atual
 - [ ] Coletor rodando 24h; frequência de atualização medida e anotada
