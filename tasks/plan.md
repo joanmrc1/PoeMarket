@@ -35,7 +35,7 @@ T1 API poe.ninja (fixture real)
 ## Task List
 
 ### Fase 1: Fundação (01–02/12)
-- [ ] T1: Confirmar a API do poe.ninja e salvar a fixture
+- [x] T1: Confirmar a API do poe.ninja e salvar a fixture
 - [ ] T2: `collect-once` grava as moedas no SQLite
 
 ### Checkpoint A

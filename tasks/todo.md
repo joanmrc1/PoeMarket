@@ -9,12 +9,12 @@ descobrir qual endpoint funciona e quais campos vêm (nome, preço, volume, data
 de início da liga). Salvar uma resposta real como fixture de teste.
 
 **Aceite:**
-- [ ] `fetchLeagues()` e `fetchCurrencies(league)` retornam dados reais
-- [ ] Resposta real salva em `test/fixtures/` (ligas + moedas)
-- [ ] Campos usados (preço chaos/divine, volume, início da liga) anotados no topo de `ninja.js`
+- [x] `fetchLeagues()` e `fetchCurrencies(league)` retornam dados reais
+- [x] Resposta real salva em `test/fixtures/` (ligas + moedas)
+- [x] Campos usados (preço chaos/divine, volume, início da liga) anotados no topo de `ninja.js`
 
 **Verificação:**
-- [ ] `node -e` chamando as duas funções imprime dados da liga atual
+- [x] `node -e` chamando as duas funções imprime dados da liga atual
 
 **Dependências:** nenhuma
 **Arquivos:** `package.json`, `src/ninja.js`, `test/fixtures/*.json`
