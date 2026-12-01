@@ -125,13 +125,9 @@ export async function fetchLeagues() {
 - Itens não empilháveis: fora do objetivo.
 - Gráficos: uma tabela no terminal basta por enquanto.
 
-## Open Questions
+## Decisões (antes perguntas em aberto)
 
-1. **Atualizar o Node de 20 para 24 LTS?** Seu PC tem Node 20.10, que não traz
-   SQLite embutido. Com o 24, o projeto fica sem dependências. A alternativa é
-   ficar no 20 e usar o pacote `better-sqlite3`.
-2. **"Dia da season":** contar a partir de 11/12 para a nova liga. Para a liga
-   atual, usar a data de início que o poe.ninja informar ou o primeiro dia
-   coletado?
-3. **Volume mínimo:** qual número? Proposta: começar sem filtro, olhar os dados
-   reais na primeira semana e então definir.
+1. Node atualizado para 26 LTS (v26.14.0), com `node:sqlite` embutido e zero dependências.
+2. Dia da season: usa a data de início da liga informada pelo poe.ninja; se não
+   houver, usa o primeiro dia coletado. A nova liga conta a partir de 11/12/2026.
+3. Volume mínimo: começa sem filtro; o número é definido após 1 semana de dados reais.
