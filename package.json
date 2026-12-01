@@ -3,8 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=26" },
+  "engines": {
+    "node": ">=26"
+  },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "collect-once": "node src/collector.js once"
   }
 }

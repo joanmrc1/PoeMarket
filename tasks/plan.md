@@ -36,10 +36,10 @@ T1 API poe.ninja (fixture real)
 
 ### Fase 1: Fundação (01–02/12)
 - [x] T1: Confirmar a API do poe.ninja e salvar a fixture
-- [ ] T2: `collect-once` grava as moedas no SQLite
+- [x] T2: `collect-once` grava as moedas no SQLite
 
 ### Checkpoint A
-- [ ] `npm test` passa; `npm run collect-once` grava dados reais
+- [x] `npm test` passa; `npm run collect-once` grava dados reais
 
 ### Fase 2: Rodar sem parar (02–04/12)
 - [ ] T3: Loop contínuo, tolerante a falhas, com log

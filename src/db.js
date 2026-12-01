@@ -1,0 +1,48 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+export function openDb(file = 'data/poemarket.db') {
+  if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS prices (
+      id            INTEGER PRIMARY KEY,
+      ts            TEXT NOT NULL,     -- ISO 8601 UTC
+      league        TEXT NOT NULL,
+      type          TEXT NOT NULL,     -- poe.ninja overview type (Currency, Runes, ...)
+      item_id       TEXT NOT NULL,
+      item_name     TEXT,
+      price_div     REAL NOT NULL,     -- price in divine
+      volume_div    REAL,              -- traded volume in divine
+      chaos_per_div REAL,              -- divine->chaos rate at that moment
+      season_day    INTEGER            -- filled by T4
+    );
+    CREATE INDEX IF NOT EXISTS prices_item_ts ON prices (league, item_id, ts);
+  `);
+  return db;
+}
+
+export function lastPrices(db, league) {
+  const rows = db.prepare(`
+    SELECT item_id, price_div, volume_div FROM prices p
+    WHERE league = ? AND ts = (SELECT MAX(ts) FROM prices WHERE league = p.league AND item_id = p.item_id)
+  `).all(league);
+  return new Map(rows.map(r => [r.item_id, r]));
+}
+
+export function insertPrices(db, rows) {
+  const stmt = db.prepare(`
+    INSERT INTO prices (ts, league, type, item_id, item_name, price_div, volume_div, chaos_per_div, season_day)
+    VALUES (:ts, :league, :type, :item_id, :item_name, :price_div, :volume_div, :chaos_per_div, :season_day)
+  `);
+  db.exec('BEGIN');
+  try {
+    for (const r of rows) stmt.run({ season_day: null, ...r });
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}

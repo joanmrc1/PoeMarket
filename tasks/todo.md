@@ -26,13 +26,13 @@ de início da liga). Salvar uma resposta real como fixture de teste.
 coleta única que grava cada moeda **só se mudou** desde a última leitura.
 
 **Aceite:**
-- [ ] `npm run collect-once` cria o banco e grava as moedas da liga atual
-- [ ] Rodar duas vezes sem mudança de preço não grava linhas novas
-- [ ] Teste da regra "só grava se mudou" usando a fixture
+- [x] `npm run collect-once` cria o banco e grava as moedas da liga atual
+- [x] Rodar duas vezes sem mudança de preço não grava linhas novas
+- [x] Teste da regra "só grava se mudou" usando a fixture
 
 **Verificação:**
-- [ ] `npm test` passa
-- [ ] Rodar `collect-once` 2x e contar as linhas no banco
+- [x] `npm test` passa
+- [x] Rodar `collect-once` 2x e contar as linhas no banco
 
 **Dependências:** T1
 **Arquivos:** `src/db.js`, `src/collector.js`, `test/collector.test.js`, `package.json`
