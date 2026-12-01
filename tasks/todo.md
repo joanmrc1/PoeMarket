@@ -88,12 +88,12 @@ a liga atual da season a cada ciclo, então troca sozinho no dia 11/12.
 das últimas 6h, com preço até ~5 divine, em tabela no terminal.
 
 **Aceite:**
-- [ ] Mostra moeda, preço atual, média 6h e % de queda, ordenado pela maior queda
-- [ ] Sem quedas, mostra "nenhuma queda ≥20%"
-- [ ] Teste do cálculo com dados sintéticos
+- [x] Mostra moeda, preço atual, média 6h e % de queda, ordenado pela maior queda
+- [x] Sem quedas, mostra "nenhuma queda ≥20%"
+- [x] Teste do cálculo com dados sintéticos
 
 **Verificação:**
-- [ ] `npm test` passa; `npm run drops` roda com os dados reais
+- [x] `npm test` passa; `npm run drops` roda com os dados reais
 
 **Dependências:** T2 (dados reais de T3 deixam o teste manual útil)
 **Arquivos:** `src/drops.js`, `src/db.js`, `test/drops.test.js`, `package.json`

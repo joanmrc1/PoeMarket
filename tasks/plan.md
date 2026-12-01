@@ -49,7 +49,7 @@ T1 API poe.ninja (fixture real)
 - [ ] Coletor rodando 24h; frequência de atualização medida e anotada
 
 ### Fase 3: Uso e robustez (04–08/12)
-- [ ] T5: Comando `npm run drops`
+- [x] T5: Comando `npm run drops`
 - [ ] T6: Início automático com o Windows
 
 ### Checkpoint final (até 10/12)

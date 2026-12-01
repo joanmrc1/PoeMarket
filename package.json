@@ -9,6 +9,7 @@
   "scripts": {
     "test": "node --test",
     "collect-once": "node src/collector.js once",
-    "start": "node src/collector.js loop"
+    "start": "node src/collector.js loop",
+    "drops": "node src/drops.js"
   }
 }

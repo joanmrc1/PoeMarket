@@ -1,0 +1,66 @@
+import { openDb } from './db.js';
+
+export const CONFIG = {
+  windowHours: 6,
+  minDropPct: 20,
+  maxPriceDiv: 5,
+};
+
+// Only price changes are stored, so a plain AVG would overweight short-lived values.
+// Each reading counts for as long as it was the current price (time-weighted).
+export function timeWeightedAvg(readings, startMs, nowMs) {
+  let sum = 0;
+  let span = 0;
+  readings.forEach((r, i) => {
+    const from = Math.max(Date.parse(r.ts), startMs);
+    const to = i + 1 < readings.length ? Date.parse(readings[i + 1].ts) : nowMs;
+    if (to > from) { sum += r.price_div * (to - from); span += to - from; }
+  });
+  return span ? sum / span : null;
+}
+
+// readings: rows of one league ordered by item_id, ts. Returns drops sorted by largest first.
+export function findDrops(readings, now = new Date(), cfg = CONFIG) {
+  const nowMs = now.getTime();
+  const startMs = nowMs - cfg.windowHours * 3_600_000;
+  const byItem = Map.groupBy(readings, r => r.item_id);
+  const drops = [];
+  for (const rows of byItem.values()) {
+    const last = rows.at(-1);
+    const avg = timeWeightedAvg(rows, startMs, nowMs);
+    if (!avg || last.price_div > cfg.maxPriceDiv) continue;
+    const dropPct = (1 - last.price_div / avg) * 100;
+    if (dropPct >= cfg.minDropPct) drops.push({ ...last, avg_div: avg, drop_pct: dropPct });
+  }
+  return drops.sort((a, b) => b.drop_pct - a.drop_pct);
+}
+
+export function windowReadings(db, league, startIso) {
+  // Rows inside the window, plus each item's last reading before it (its price at window start).
+  return db.prepare(`
+    SELECT * FROM prices p
+    WHERE league = :league AND (ts >= :start OR ts = (
+      SELECT MAX(ts) FROM prices WHERE league = p.league AND item_id = p.item_id AND ts < :start))
+    ORDER BY item_id, ts
+  `).all({ league, start: startIso });
+}
+
+if (import.meta.url === `file:///${process.argv[1].replaceAll('\\', '/')}`) {
+  const db = openDb();
+  const now = new Date();
+  const start = new Date(now - CONFIG.windowHours * 3_600_000).toISOString();
+  const leagues = db.prepare('SELECT DISTINCT league FROM prices ORDER BY league').all().map(r => r.league);
+  for (const league of leagues) {
+    const drops = findDrops(windowReadings(db, league, start), now);
+    console.log(`\n${league}: ${drops.length ? `${drops.length} queda(s) ≥${CONFIG.minDropPct}% vs média ${CONFIG.windowHours}h` : `nenhuma queda ≥${CONFIG.minDropPct}%`}`);
+    if (drops.length) console.table(drops.map(d => ({
+      item: d.item_name,
+      tipo: d.type,
+      'atual (div)': +d.price_div.toPrecision(3),
+      'atual (chaos)': d.chaos_per_div ? +(d.price_div * d.chaos_per_div).toPrecision(3) : '-',
+      'média 6h (div)': +d.avg_div.toPrecision(3),
+      'queda %': +d.drop_pct.toFixed(1),
+      'volume (div)': d.volume_div,
+    })));
+  }
+}
