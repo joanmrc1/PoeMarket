@@ -40,3 +40,13 @@ test('window query includes the last reading before the window', () => {
   const got = windowReadings(db, 'L', h(6)).map(r => r.price_div);
   assert.deepEqual(got, [0.9, 0.5]);
 });
+
+test('currentDrops returns the league drops and its last collection time', async () => {
+  const { currentDrops, leagues } = await import('../src/drops.js');
+  const db = openDb(':memory:');
+  insertPrices(db, [row('big', h(7), 1), row('big', h(0.5), 0.5)].map(r => ({ ...r, league: 'L' })));
+  assert.deepEqual(leagues(db), ['L']);
+  const res = currentDrops(db, 'L', now);
+  assert.equal(res.lastTs, h(0.5));
+  assert.deepEqual(res.drops.map(d => d.item_id), ['big']);
+});

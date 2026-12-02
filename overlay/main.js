@@ -1,8 +1,30 @@
-import { app, BrowserWindow, globalShortcut, screen } from 'electron';
+import { app, BrowserWindow, globalShortcut, ipcMain, screen } from 'electron';
 import path from 'node:path';
+import { closeSync, openSync, readSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { openDb } from '../src/db.js';
+import { leagues, currentDrops } from '../src/drops.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const db = openDb(path.join(here, '..', 'data', 'poemarket.db'));
+ipcMain.handle('leagues', () => leagues(db));
+ipcMain.handle('drops', (_e, league) => ({ ...currentDrops(db, league), lastRun: lastRun(league) }));
+
+// The DB only stores price changes, so the last collector run comes from its log.
+function lastRun(league) {
+  try {
+    const file = path.join(here, '..', 'logs', 'collector.log');
+    const size = statSync(file).size;
+    const buf = Buffer.alloc(Math.min(size, 16_384));
+    const fd = openSync(file, 'r');
+    readSync(fd, buf, 0, buf.length, size - buf.length);
+    closeSync(fd);
+    const line = buf.toString('utf8').split('\n').findLast(l => l.includes(`[${league}]`) && /^\S+ (OK|PARTIAL) /.test(l));
+    return line?.split(' ')[0] ?? null;
+  } catch {
+    return null;
+  }
+}
 const HOTKEY = 'CommandOrControl+Shift+M';
 const WIDTH = 460;
 
@@ -22,7 +44,7 @@ function createWindow() {
     skipTaskbar: true,
     focusable: false, // clicks work, but the game keeps focus and doesn't minimize
     alwaysOnTop: true,
-    webPreferences: { contextIsolation: true, nodeIntegration: false },
+    webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, nodeIntegration: false },
   });
   // 'screen-saver' sits above borderless-fullscreen game windows.
   win.setAlwaysOnTop(true, 'screen-saver');

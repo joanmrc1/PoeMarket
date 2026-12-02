@@ -40,14 +40,14 @@ O3 trades.js (tabela + lucro, com testes)
 
 ### O2: Aba Oportunidades — M
 **Aceite:**
-- [ ] Mesma lista do `npm run drops` para a liga escolhida (seletor de liga)
-- [ ] Atualiza a cada 1 min e mostra o horário da última coleta
+- [x] Mesma lista do `npm run drops` para a liga escolhida (seletor de liga)
+- [x] Atualiza a cada 1 min e mostra o horário da última coleta
 **Verificação:** comparar com `npm run drops`
 **Arquivos:** `overlay/main.js`, `overlay/preload.js`, `overlay/renderer.js`, `overlay/index.html`
 **Depende de:** O1
 
 ### Checkpoint 1
-- [ ] Overlay útil só para leitura, testado por cima do jogo; revisar com o usuário
+- [x] Overlay útil só para leitura, testado por cima do jogo; revisar com o usuário
 
 ### O3: `src/trades.js`: operações e lucro — S
 **Aceite:**

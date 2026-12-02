@@ -47,13 +47,22 @@ export function windowReadings(db, league, startIso) {
   `).all({ league, start: startIso });
 }
 
-if (import.meta.url === `file:///${process.argv[1].replaceAll('\\', '/')}`) {
+export function leagues(db) {
+  return db.prepare('SELECT DISTINCT league FROM prices ORDER BY league').all().map(r => r.league);
+}
+
+// What `npm run drops` and the overlay show for one league.
+export function currentDrops(db, league, now = new Date(), cfg = CONFIG) {
+  const start = new Date(now - cfg.windowHours * 3_600_000).toISOString();
+  const lastTs = db.prepare('SELECT MAX(ts) AS ts FROM prices WHERE league = ?').get(league).ts ?? null;
+  return { league, lastTs, drops: findDrops(windowReadings(db, league, start), now, cfg) };
+}
+
+if (import.meta.url === `file:///${process.argv[1]?.replaceAll('\\', '/')}`) {
   const db = openDb();
   const now = new Date();
-  const start = new Date(now - CONFIG.windowHours * 3_600_000).toISOString();
-  const leagues = db.prepare('SELECT DISTINCT league FROM prices ORDER BY league').all().map(r => r.league);
-  for (const league of leagues) {
-    const drops = findDrops(windowReadings(db, league, start), now);
+  for (const league of leagues(db)) {
+    const { drops } = currentDrops(db, league, now);
     console.log(`\n${league}: ${drops.length ? `${drops.length} queda(s) ≥${CONFIG.minDropPct}% vs média ${CONFIG.windowHours}h` : `nenhuma queda ≥${CONFIG.minDropPct}%`}`);
     if (drops.length) console.table(drops.map(d => ({
       item: d.item_name,

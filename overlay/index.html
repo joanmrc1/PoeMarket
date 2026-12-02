@@ -16,7 +16,15 @@
     <button class="tab" data-tab="trades">Operações</button>
   </nav>
   <main>
-    <p class="empty">Overlay funcionando. As abas vêm na O2 e na O4.</p>
+    <section id="tab-drops">
+      <div id="leagues" class="chips"></div>
+      <p id="status" class="status"></p>
+      <div id="drops"></div>
+    </section>
+    <section id="tab-trades" hidden>
+      <p class="empty">A aba Operações vem na O4.</p>
+    </section>
   </main>
+  <script src="renderer.js"></script>
 </body>
 </html>
