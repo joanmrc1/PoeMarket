@@ -1,7 +1,8 @@
 const REFRESH_MS = 60_000;
 const $ = sel => document.querySelector(sel);
 const $$ = sel => [...document.querySelectorAll(sel)];
-let league = localStorage.getItem('league');
+let game = localStorage.getItem('game') ?? 'poe2';
+let league = localStorage.getItem(`league:${game}`);
 let rate = null; // chaos per divine, latest collected
 
 // Below 1 divine, chaos reads better (when we know the rate).
@@ -39,9 +40,33 @@ function renderLeagues(list) {
   $('#leagues').replaceChildren(...list.map(name => el('button', {
     textContent: name,
     className: 'chip' + (name === league ? ' active' : ''),
-    onclick: () => { league = name; localStorage.setItem('league', name); clearForm(); refresh(); },
+    onclick: () => { league = name; localStorage.setItem(`league:${game}`, name); clearForm(); refresh(); },
   })));
 }
+
+// ---- Game: detected when the overlay opens, can be switched by hand ----
+
+let detected = null;
+
+function renderGames() {
+  for (const b of $$('#games button')) {
+    b.classList.toggle('active', b.dataset.v === game);
+    b.textContent = (b.dataset.v === detected ? '● ' : '') + b.dataset.v.replace('poe', 'PoE');
+  }
+}
+
+function setGame(g) {
+  if (g === game) return renderGames();
+  game = g;
+  localStorage.setItem('game', g);
+  league = localStorage.getItem(`league:${g}`);
+  clearForm();
+  renderGames();
+  refresh();
+}
+
+for (const b of $$('#games button')) b.onclick = () => setGame(b.dataset.v);
+window.poe.onGameDetected(g => { detected = g; if (g) setGame(g); else renderGames(); });
 
 function showTab(name) {
   for (const t of $$('.tab')) t.classList.toggle('active', t.dataset.tab === name);
@@ -135,7 +160,7 @@ for (const key of $$('.keypad button:not(#submit)')) {
 
 $('#submit').onclick = async () => {
   if (!form.item) return setMsg('Escolha um item primeiro.');
-  const trade = { league, ...form.item, side: form.side, qty: Number(form.qty), price: Number(form.price), currency: form.currency };
+  const trade = { game, league, ...form.item, side: form.side, qty: Number(form.qty), price: Number(form.price), currency: form.currency };
   try {
     await window.poe.record(trade);
     setMsg(`${form.side === 'buy' ? 'Compra' : 'Venda'} registrada: ${trade.qty}× ${trade.item_name} a ${trade.price} ${trade.currency}.`, true);
@@ -175,22 +200,23 @@ function renderPositions(list) {
 
 async function refreshPositions() {
   if (!league) return;
-  const res = await window.poe.positions(league);
+  const res = await window.poe.positions(game, league);
   rate = res.chaos_per_div;
   renderPositions(res.positions);
 }
 
 async function refresh() {
   try {
-    renderLeagues(await window.poe.leagues());
+    renderLeagues(await window.poe.leagues(game));
     if (!league) return;
     await refreshPositions();
-    renderDrops(await window.poe.drops(league));
+    renderDrops(await window.poe.drops(game, league));
   } catch (e) {
     $('#status').textContent = `Erro: ${e.message}`;
   }
 }
 
 renderForm();
+renderGames();
 refresh();
 setInterval(refresh, REFRESH_MS);

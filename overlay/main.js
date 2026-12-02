@@ -1,27 +1,39 @@
 import { app, BrowserWindow, globalShortcut, ipcMain, screen } from 'electron';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
 import { closeSync, openSync, readSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { openDb, lastPrices, currentRate } from '../src/db.js';
 import { leagues, currentDrops } from '../src/drops.js';
 import { positions, recordTrade } from '../src/trades.js';
+import { logTag } from '../src/collector.js';
+import { detectGame } from '../src/games.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const db = openDb(process.env.POEMARKET_DB ?? path.join(here, '..', 'data', 'poemarket.db'));
-ipcMain.handle('leagues', () => leagues(db));
-ipcMain.handle('drops', (_e, league) => ({ ...currentDrops(db, league), lastRun: lastRun(league) }));
-ipcMain.handle('positions', (_e, league) => {
-  const now = lastPrices(db, league);
+ipcMain.handle('leagues', (_e, game) => leagues(db, game));
+ipcMain.handle('drops', (_e, { game, league }) => ({ ...currentDrops(db, league, new Date(), { game }), lastRun: lastRun(game, league) }));
+ipcMain.handle('positions', (_e, { game, league }) => {
+  const now = lastPrices(db, league, game);
   return {
-    chaos_per_div: currentRate(db, league),
-    positions: positions(db, league).map(p => ({ ...p, price_div: now.get(p.item_id)?.price_div ?? null })),
+    chaos_per_div: currentRate(db, league, game),
+    positions: positions(db, league, game).map(p => ({ ...p, price_div: now.get(p.item_id)?.price_div ?? null })),
   };
 });
 // The rate is taken here, not from the renderer, so a trade always uses the latest collected one.
-ipcMain.handle('record', (_e, t) => recordTrade(db, { ...t, chaos_per_div: currentRate(db, t.league) }));
+ipcMain.handle('record', (_e, t) => recordTrade(db, { ...t, chaos_per_div: currentRate(db, t.league, t.game) }));
+
+// Asks Windows which game is running (by executable folder) and tells the page. Null when none is.
+function detectRunningGame() {
+  const ps = "Get-Process | Where-Object { $_.Path -like '*Path of Exile*' } | ForEach-Object { $_.Path }";
+  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 10_000 },
+    (_err, stdout = '') => win?.webContents.send('game-detected', detectGame(stdout.split(/\r?\n/))));
+}
 
 // The DB only stores price changes, so the last collector run comes from its log.
-function lastRun(league) {
+function lastRun(game, league) {
+  // Lines from before PoE1 support have no game in the tag.
+  const tags = game === 'poe2' ? [logTag(game, league), `[${league}]`] : [logTag(game, league)];
   try {
     const file = path.join(here, '..', 'logs', 'collector.log');
     const size = statSync(file).size;
@@ -29,7 +41,7 @@ function lastRun(league) {
     const fd = openSync(file, 'r');
     readSync(fd, buf, 0, buf.length, size - buf.length);
     closeSync(fd);
-    const line = buf.toString('utf8').split('\n').findLast(l => l.includes(`[${league}]`) && /^\S+ (OK|PARTIAL) /.test(l));
+    const line = buf.toString('utf8').split('\n').findLast(l => tags.some(t => l.includes(t)) && /^\S+ (OK|PARTIAL) /.test(l));
     return line?.split(' ')[0] ?? null;
   } catch {
     return null;
@@ -68,6 +80,7 @@ function toggle() {
   } else {
     win.showInactive();
     win.setAlwaysOnTop(true, 'screen-saver'); // re-assert after the game grabs focus
+    detectRunningGame();
   }
 }
 
@@ -76,6 +89,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.whenReady().then(() => {
     createWindow();
+    win.webContents.once('did-finish-load', detectRunningGame);
     if (!globalShortcut.register(HOTKEY, toggle)) {
       console.error(`Atalho ${HOTKEY} indisponível (outro programa já o usa).`);
     } else {

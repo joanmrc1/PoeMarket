@@ -1,0 +1,63 @@
+{
+ "core": {
+  "rates": {
+   "divine": 0.005883
+  },
+  "primary": "chaos",
+  "secondary": "divine"
+ },
+ "lines": [
+  {
+   "id": "accelerating-catalyst",
+   "primaryValue": 0.6298,
+   "volumePrimaryValue": 416.8
+  },
+  {
+   "id": "chaos",
+   "primaryValue": 1,
+   "volumePrimaryValue": 11356354
+  },
+  {
+   "id": "divine",
+   "primaryValue": 170,
+   "volumePrimaryValue": 11356354
+  },
+  {
+   "id": "alteration-shard",
+   "primaryValue": 0.03704,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "blessed",
+   "primaryValue": 0.07856,
+   "volumePrimaryValue": 668.5
+  }
+ ],
+ "items": [
+  {
+   "id": "accelerating-catalyst",
+   "name": "Accelerating Catalyst",
+   "category": "Catalysts"
+  },
+  {
+   "id": "chaos",
+   "name": "Chaos Orb",
+   "category": "Currency"
+  },
+  {
+   "id": "divine",
+   "name": "Divine Orb",
+   "category": "Currency"
+  },
+  {
+   "id": "alteration-shard",
+   "name": "Alteration Shard",
+   "category": "Currency"
+  },
+  {
+   "id": "blessed",
+   "name": "Blessed Orb",
+   "category": "Currency"
+  }
+ ]
+}

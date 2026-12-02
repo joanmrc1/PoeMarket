@@ -1,4 +1,4 @@
-import { openDb } from './db.js';
+import { openDb, GAMES } from './db.js';
 
 export const CONFIG = {
   windowHours: 6,
@@ -37,33 +37,33 @@ export function findDrops(readings, now = new Date(), cfg = CONFIG) {
   return drops.sort((a, b) => b.drop_pct - a.drop_pct);
 }
 
-export function windowReadings(db, league, startIso) {
+export function windowReadings(db, league, startIso, game = 'poe2') {
   // Rows inside the window, plus each item's last reading before it (its price at window start).
   return db.prepare(`
     SELECT * FROM prices p
-    WHERE league = :league AND (ts >= :start OR ts = (
-      SELECT MAX(ts) FROM prices WHERE league = p.league AND item_id = p.item_id AND ts < :start))
+    WHERE game = :game AND league = :league AND (ts >= :start OR ts = (
+      SELECT MAX(ts) FROM prices WHERE game = p.game AND league = p.league AND item_id = p.item_id AND ts < :start))
     ORDER BY item_id, ts
-  `).all({ league, start: startIso });
+  `).all({ game, league, start: startIso });
 }
 
-export function leagues(db) {
-  return db.prepare('SELECT DISTINCT league FROM prices ORDER BY league').all().map(r => r.league);
+export function leagues(db, game = 'poe2') {
+  return db.prepare('SELECT DISTINCT league FROM prices WHERE game = ? ORDER BY league').all(game).map(r => r.league);
 }
 
 // What `npm run drops` and the overlay show for one league.
-export function currentDrops(db, league, now = new Date(), cfg = CONFIG) {
+export function currentDrops(db, league, now = new Date(), { game = 'poe2', cfg = CONFIG } = {}) {
   const start = new Date(now - cfg.windowHours * 3_600_000).toISOString();
-  const lastTs = db.prepare('SELECT MAX(ts) AS ts FROM prices WHERE league = ?').get(league).ts ?? null;
-  return { league, lastTs, drops: findDrops(windowReadings(db, league, start), now, cfg) };
+  const lastTs = db.prepare('SELECT MAX(ts) AS ts FROM prices WHERE game = ? AND league = ?').get(game, league).ts ?? null;
+  return { game, league, lastTs, drops: findDrops(windowReadings(db, league, start, game), now, cfg) };
 }
 
 if (import.meta.url === `file:///${process.argv[1]?.replaceAll('\\', '/')}`) {
   const db = openDb();
   const now = new Date();
-  for (const league of leagues(db)) {
-    const { drops } = currentDrops(db, league, now);
-    console.log(`\n${league}: ${drops.length ? `${drops.length} queda(s) ≥${CONFIG.minDropPct}% vs média ${CONFIG.windowHours}h` : `nenhuma queda ≥${CONFIG.minDropPct}%`}`);
+  for (const game of GAMES) for (const league of leagues(db, game)) {
+    const { drops } = currentDrops(db, league, now, { game });
+    console.log(`\n${game.toUpperCase()} ${league}: ${drops.length ? `${drops.length} queda(s) ≥${CONFIG.minDropPct}% vs média ${CONFIG.windowHours}h` : `nenhuma queda ≥${CONFIG.minDropPct}%`}`);
     if (drops.length) console.table(drops.map(d => ({
       item: d.item_name,
       tipo: d.type,

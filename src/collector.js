@@ -1,18 +1,23 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { fetchOverview, fetchLeagues } from './ninja.js';
-import { openDb, lastPrices, insertPrices, firstSeen } from './db.js';
+import { openDb, lastPrices, insertPrices, firstSeen, GAMES } from './db.js';
 
 export const CONFIG = {
   intervalMs: 5 * 60 * 1000,
-  // shortcut: poe.ninja has no type index; list found by probing on 01/12/2026, re-probe each season
-  types: ['Currency', 'Fragments', 'Runes', 'Essences', 'SoulCores', 'Idols', 'Ritual',
-    'Expedition', 'Delirium', 'Breach', 'Abyss', 'UncutGems', 'LineageSupportGems', 'Verisium'],
+  // shortcut: poe.ninja has no type index; lists found by probing (PoE2 01/12/2026, PoE1 02/12/2026),
+  // re-probe each season. Currency must stay first: its chaos/divine rate is used for every type.
+  types: {
+    poe2: ['Currency', 'Fragments', 'Runes', 'Essences', 'SoulCores', 'Idols', 'Ritual',
+      'Expedition', 'Delirium', 'Breach', 'Abyss', 'UncutGems', 'LineageSupportGems', 'Verisium'],
+    poe1: ['Currency', 'Fragment', 'Fossil', 'Resonator', 'Oil', 'Essence', 'DeliriumOrb', 'Omen',
+      'Tattoo', 'Artifact', 'DivinationCard', 'Runegraft', 'AllflameEmber', 'Astrolabe'],
+  },
 };
 
 // Every softcore trade league except the permanent one. All are collected, so a new
 // season is captured from its first minute instead of waiting to win on volume.
 export function seasonLeagues(leagues) {
-  return leagues.map(l => l.id).filter(id => !/^(Standard|Hardcore)$|^HC |SSF|Ruthless/i.test(id));
+  return leagues.map(l => l.id).filter(id => !/^(Standard|Hardcore)$|^(HC|Hardcore) |SSF|Ruthless/i.test(id));
 }
 
 // Day 1 is the first day the league was collected (poe.ninja gives no start date).
@@ -21,40 +26,51 @@ export function seasonDay(firstTs, nowTs) {
   return Math.floor((Date.parse(nowTs) - Date.parse(firstTs)) / 86_400_000) + 1;
 }
 
+// PoE2 prices come in divine. PoE1 prices come in chaos, with rates.divine = divine per chaos.
+export function divineFactor(overview) {
+  const core = overview.core ?? {};
+  if ((core.primary ?? 'divine') === 'divine') return { factor: 1, chaosPerDiv: core.rates?.chaos ?? null };
+  const divPerChaos = core.rates?.divine;
+  if (!(divPerChaos > 0)) throw new Error('sem cotação divine na resposta');
+  return { factor: divPerChaos, chaosPerDiv: 1 / divPerChaos };
+}
+
 // Turns one overview response into rows that changed since the last saved reading.
-export function changedRows(overview, { ts, league, type, chaosPerDiv, last, day = null }) {
+export function changedRows(overview, { game = 'poe2', ts, league, type, chaosPerDiv, last, day = null }) {
+  const { factor } = divineFactor(overview);
   const names = new Map(overview.items.map(i => [i.id, i.name]));
   return overview.lines
     .filter(l => typeof l.primaryValue === 'number')
-    .filter(l => {
+    .map(l => ({ l, price_div: l.primaryValue * factor, volume_div: l.volumePrimaryValue == null ? null : l.volumePrimaryValue * factor }))
+    .filter(({ l, price_div, volume_div }) => {
       const prev = last.get(l.id);
-      return !prev || prev.price_div !== l.primaryValue || prev.volume_div !== (l.volumePrimaryValue ?? null);
+      return !prev || prev.price_div !== price_div || prev.volume_div !== volume_div;
     })
-    .map(l => ({
-      ts, league, type,
+    .map(({ l, price_div, volume_div }) => ({
+      game, ts, league, type,
       item_id: l.id,
       item_name: names.get(l.id) ?? l.id,
-      price_div: l.primaryValue,
-      volume_div: l.volumePrimaryValue ?? null,
+      price_div,
+      volume_div,
       chaos_per_div: chaosPerDiv,
       season_day: day,
     }));
 }
 
 // One collection cycle. Returns { saved, errors }; a failing type does not stop the others.
-export async function collectOnce({ db, league, types = CONFIG.types, fetch = fetchOverview }) {
+export async function collectOnce({ db, game = 'poe2', league, types = CONFIG.types[game], fetch = fetchOverview }) {
   const ts = new Date().toISOString();
-  const last = lastPrices(db, league);
-  const day = seasonDay(firstSeen(db, league), ts);
+  const last = lastPrices(db, league, game);
+  const day = seasonDay(firstSeen(db, league, game), ts);
   const rows = [];
   const errors = [];
   let chaosPerDiv = null;
   for (const type of types) {
     try {
-      const overview = await fetch(league, type);
+      const overview = await fetch(league, type, game);
       // Currency comes first in CONFIG.types, so its chaos rate is used for every type.
-      chaosPerDiv ??= overview.core?.rates?.chaos ?? null;
-      rows.push(...changedRows(overview, { ts, league, type, chaosPerDiv, last, day }));
+      chaosPerDiv ??= divineFactor(overview).chaosPerDiv;
+      rows.push(...changedRows(overview, { game, ts, league, type, chaosPerDiv, last, day }));
     } catch (e) {
       errors.push(`${type}: ${e.message}`);
     }
@@ -72,26 +88,32 @@ function log(line) {
   } catch {} // a log write failure must never stop collection
 }
 
-let leagues = []; // last known list, reused when the leagues call fails
+const knownLeagues = Object.fromEntries(GAMES.map(g => [g, []])); // reused when the leagues call fails
+
+// Log tag read by the overlay to show the last run: "[poe2:Forbidden Rites]".
+export const logTag = (game, league) => `[${game}:${league}]`;
 
 async function cycle(db) {
   let ok = true;
-  try {
-    const found = seasonLeagues(await fetchLeagues());
-    if (found.join() !== leagues.join()) log(`LEAGUES ${found.join(', ')}`);
-    leagues = found;
-  } catch (e) {
-    log(`ERROR leagues: ${e.message}${leagues.length ? ' (using last known list)' : ''}`);
-    ok = false;
-  }
-  for (const league of leagues) {
+  for (const game of GAMES) {
     try {
-      const { saved, errors } = await collectOnce({ db, league });
-      log(`${errors.length ? 'PARTIAL' : 'OK'} [${league}] saved=${saved}${errors.length ? ` errors: ${errors.join('; ')}` : ''}`);
-      ok &&= errors.length === 0;
+      const found = seasonLeagues(await fetchLeagues(game));
+      if (found.join() !== knownLeagues[game].join()) log(`LEAGUES ${game}: ${found.join(', ')}`);
+      knownLeagues[game] = found;
     } catch (e) {
-      log(`ERROR [${league}] ${e.message}`);
+      log(`ERROR leagues ${game}: ${e.message}${knownLeagues[game].length ? ' (using last known list)' : ''}`);
       ok = false;
+    }
+    for (const league of knownLeagues[game]) {
+      const tag = logTag(game, league);
+      try {
+        const { saved, errors } = await collectOnce({ db, game, league });
+        log(`${errors.length ? 'PARTIAL' : 'OK'} ${tag} saved=${saved}${errors.length ? ` errors: ${errors.join('; ')}` : ''}`);
+        ok &&= errors.length === 0;
+      } catch (e) {
+        log(`ERROR ${tag} ${e.message}`);
+        ok = false;
+      }
     }
   }
   return ok;

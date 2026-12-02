@@ -2,8 +2,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('poe', {
-  leagues: () => ipcRenderer.invoke('leagues'),
-  drops: league => ipcRenderer.invoke('drops', league),
-  positions: league => ipcRenderer.invoke('positions', league),
+  leagues: game => ipcRenderer.invoke('leagues', game),
+  drops: (game, league) => ipcRenderer.invoke('drops', { game, league }),
+  positions: (game, league) => ipcRenderer.invoke('positions', { game, league }),
   record: trade => ipcRenderer.invoke('record', trade),
+  onGameDetected: cb => ipcRenderer.on('game-detected', (_e, game) => cb(game)),
 });

@@ -2,11 +2,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
+export const GAMES = ['poe2', 'poe1'];
+
 export function openDb(file = 'data/poemarket.db') {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec(`
     PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS prices (
       id            INTEGER PRIMARY KEY,
       ts            TEXT NOT NULL,     -- ISO 8601 UTC
@@ -19,7 +22,6 @@ export function openDb(file = 'data/poemarket.db') {
       chaos_per_div REAL,              -- divine->chaos rate at that moment
       season_day    INTEGER            -- filled by T4
     );
-    CREATE INDEX IF NOT EXISTS prices_item_ts ON prices (league, item_id, ts);
     -- Written only by the overlay (src/trades.js).
     CREATE TABLE IF NOT EXISTS trades (
       id            INTEGER PRIMARY KEY,
@@ -34,27 +36,39 @@ export function openDb(file = 'data/poemarket.db') {
       chaos_per_div REAL NOT NULL,     -- rate used to convert to divine
       price_div     REAL NOT NULL      -- unit price in divine
     );
-    CREATE INDEX IF NOT EXISTS trades_item ON trades (league, item_id, ts);
+  `);
+  // League names repeat across games (Standard, Hardcore), so every row says which game it is from.
+  // Rows from before PoE1 support are PoE2.
+  for (const table of ['prices', 'trades']) {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name);
+    if (!cols.includes('game')) db.exec(`ALTER TABLE ${table} ADD COLUMN game TEXT NOT NULL DEFAULT 'poe2'`);
+  }
+  db.exec(`
+    DROP INDEX IF EXISTS prices_item_ts;
+    DROP INDEX IF EXISTS trades_item;
+    CREATE INDEX IF NOT EXISTS prices_game_item_ts ON prices (game, league, item_id, ts);
+    CREATE INDEX IF NOT EXISTS trades_game_item ON trades (game, league, item_id, ts);
   `);
   return db;
 }
 
-export function lastPrices(db, league) {
+export function lastPrices(db, league, game = 'poe2') {
   const rows = db.prepare(`
     SELECT item_id, price_div, volume_div FROM prices p
-    WHERE league = ? AND ts = (SELECT MAX(ts) FROM prices WHERE league = p.league AND item_id = p.item_id)
-  `).all(league);
+    WHERE game = :game AND league = :league
+      AND ts = (SELECT MAX(ts) FROM prices WHERE game = p.game AND league = p.league AND item_id = p.item_id)
+  `).all({ game, league });
   return new Map(rows.map(r => [r.item_id, r]));
 }
 
 export function insertPrices(db, rows) {
   const stmt = db.prepare(`
-    INSERT INTO prices (ts, league, type, item_id, item_name, price_div, volume_div, chaos_per_div, season_day)
-    VALUES (:ts, :league, :type, :item_id, :item_name, :price_div, :volume_div, :chaos_per_div, :season_day)
+    INSERT INTO prices (game, ts, league, type, item_id, item_name, price_div, volume_div, chaos_per_div, season_day)
+    VALUES (:game, :ts, :league, :type, :item_id, :item_name, :price_div, :volume_div, :chaos_per_div, :season_day)
   `);
   db.exec('BEGIN');
   try {
-    for (const r of rows) stmt.run({ season_day: null, ...r });
+    for (const r of rows) stmt.run({ game: 'poe2', item_name: null, volume_div: null, chaos_per_div: null, season_day: null, ...r });
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
@@ -62,12 +76,12 @@ export function insertPrices(db, rows) {
   }
 }
 
-export function firstSeen(db, league) {
-  return db.prepare('SELECT MIN(ts) AS ts FROM prices WHERE league = ?').get(league).ts ?? null;
+export function firstSeen(db, league, game = 'poe2') {
+  return db.prepare('SELECT MIN(ts) AS ts FROM prices WHERE game = ? AND league = ?').get(game, league).ts ?? null;
 }
 
-export function currentRate(db, league) {
+export function currentRate(db, league, game = 'poe2') {
   return db.prepare(`
-    SELECT chaos_per_div FROM prices WHERE league = ? AND chaos_per_div > 0 ORDER BY ts DESC LIMIT 1
-  `).get(league)?.chaos_per_div ?? null;
+    SELECT chaos_per_div FROM prices WHERE game = ? AND league = ? AND chaos_per_div > 0 ORDER BY ts DESC LIMIT 1
+  `).get(game, league)?.chaos_per_div ?? null;
 }
