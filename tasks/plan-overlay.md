@@ -32,10 +32,11 @@ O3 trades.js (tabela + lucro, com testes)
 
 ### O1: Janela e atalho por cima do jogo — S
 **Aceite:**
-- [ ] `npm run overlay` abre o app escondido; `Ctrl+Shift+M` mostra e esconde
-- [ ] Sem bordas, semitransparente, sempre por cima do PoE2 em janela sem bordas
+- [x] `npm run overlay` abre o app escondido; `Ctrl+Shift+M` mostra e esconde
+- [x] Sem bordas, semitransparente, sempre por cima do PoE2 em janela sem bordas
 **Verificação:** teste manual com o PoE2 aberto
 **Arquivos:** `package.json`, `overlay/main.js`, `overlay/index.html`, `overlay/style.css`
+**Nota (02/12):** a janela é `focusable: false` e aparece com `showInactive()`; com foco, o PoE2 minimizava. Consequência para a O4: a janela não recebe digitação, então o formulário precisa de outra solução.
 
 ### O2: Aba Oportunidades — M
 **Aceite:**

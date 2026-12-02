@@ -11,6 +11,10 @@
     "collect-once": "node src/collector.js once",
     "start": "node src/collector.js loop",
     "drops": "node src/drops.js",
-    "install-task": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-task.ps1"
+    "install-task": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-task.ps1",
+    "overlay": "electron overlay/main.js"
+  },
+  "devDependencies": {
+    "electron": "^45.6.0"
   }
 }
