@@ -83,3 +83,14 @@ test('the game is detected from the executable folder, not the process name', ()
   assert.equal(detectGame(['C:\\Program Files (x86)\\Grinding Gear Games\\Path of Exile\\PathOfExile_x64.exe']), 'poe1');
   assert.equal(detectGame(['C:\\Windows\\explorer.exe']), null);
 });
+
+test('PoE1 flags drops from 10%, PoE2 still from 20%', async () => {
+  const db = openDb(':memory:');
+  const now = new Date();
+  const h = n => new Date(now - n * 3_600_000).toISOString();
+  const row = (game, ts, price_div) => ({ game, league: 'Standard', type: 'Currency', item_id: 'x', ts, price_div, volume_div: 10 });
+  const { insertPrices } = await import('../src/db.js');
+  for (const game of ['poe1', 'poe2']) insertPrices(db, [row(game, h(7), 1), row(game, h(0.5), 0.85)]); // ~14% drop
+  assert.equal(currentDrops(db, 'Standard', now, { game: 'poe1' }).drops.length, 1);
+  assert.equal(currentDrops(db, 'Standard', now, { game: 'poe2' }).drops.length, 0);
+});

@@ -8,6 +8,13 @@ export const CONFIG = {
   minVolumeDiv: 1,
 };
 
+// Per-game overrides of CONFIG. PoE1 at 10%: asked by the user on 02/12/2026 for practical tests.
+export const GAME_CONFIG = {
+  poe1: { minDropPct: 10 },
+};
+
+export const configFor = game => ({ ...CONFIG, ...GAME_CONFIG[game] });
+
 // Only price changes are stored, so a plain AVG would overweight short-lived values.
 // Each reading counts for as long as it was the current price (time-weighted).
 export function timeWeightedAvg(readings, startMs, nowMs) {
@@ -52,18 +59,18 @@ export function leagues(db, game = 'poe2') {
 }
 
 // What `npm run drops` and the overlay show for one league.
-export function currentDrops(db, league, now = new Date(), { game = 'poe2', cfg = CONFIG } = {}) {
+export function currentDrops(db, league, now = new Date(), { game = 'poe2', cfg = configFor(game) } = {}) {
   const start = new Date(now - cfg.windowHours * 3_600_000).toISOString();
   const lastTs = db.prepare('SELECT MAX(ts) AS ts FROM prices WHERE game = ? AND league = ?').get(game, league).ts ?? null;
-  return { game, league, lastTs, drops: findDrops(windowReadings(db, league, start, game), now, cfg) };
+  return { game, league, lastTs, minDropPct: cfg.minDropPct, drops: findDrops(windowReadings(db, league, start, game), now, cfg) };
 }
 
 if (import.meta.url === `file:///${process.argv[1]?.replaceAll('\\', '/')}`) {
   const db = openDb();
   const now = new Date();
   for (const game of GAMES) for (const league of leagues(db, game)) {
-    const { drops } = currentDrops(db, league, now, { game });
-    console.log(`\n${game.toUpperCase()} ${league}: ${drops.length ? `${drops.length} queda(s) ≥${CONFIG.minDropPct}% vs média ${CONFIG.windowHours}h` : `nenhuma queda ≥${CONFIG.minDropPct}%`}`);
+    const { drops, minDropPct } = currentDrops(db, league, now, { game });
+    console.log(`\n${game.toUpperCase()} ${league}: ${drops.length ? `${drops.length} queda(s) ≥${minDropPct}% vs média ${CONFIG.windowHours}h` : `nenhuma queda ≥${minDropPct}%`}`);
     if (drops.length) console.table(drops.map(d => ({
       item: d.item_name,
       tipo: d.type,

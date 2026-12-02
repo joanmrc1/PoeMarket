@@ -111,6 +111,8 @@ As três propostas abaixo foram aceitas.
 2. **O coletor deve coletar o PoE1 sempre, ou só quando você estiver jogando?**
    Proposta: **sempre**, porque a média de 6h precisa de histórico. Se ele começar a
    coletar só quando você abrir o jogo, as quedas só aparecem horas depois.
+**Atualização (02/12/2026):** a queda mínima do PoE1 passou para **10%** (`GAME_CONFIG` em `src/drops.js`), a pedido do usuário, para os testes práticos. O PoE2 continua em 20%. A detecção do PoE1 foi testada com o jogo aberto e funcionou.
+
 3. **Filtros do PoE1:** manter "até 5 div / volume ≥1 div" ou usar valores próprios
    (ex.: até 2 div)? Proposta: manter e ajustar depois de uma semana de dados, como
    foi feito no PoE2.

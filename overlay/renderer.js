@@ -76,13 +76,13 @@ for (const t of $$('.tab')) t.onclick = () => showTab(t.dataset.tab);
 
 // ---- Opportunities ----
 
-function renderDrops({ lastRun, lastTs, drops }) {
+function renderDrops({ lastRun, lastTs, drops, minDropPct }) {
   const run = lastRun ? `Última coleta ${hhmm(lastRun)} (há ${minutesAgo(lastRun)} min)` : 'Coletor sem registro';
   $('#status').textContent = run + (lastTs ? ` · último preço novo ${hhmm(lastTs)}` : '');
   // Collector runs every 5 min; 15 min without a run means it stopped.
   $('#status').classList.toggle('stale', !lastRun || minutesAgo(lastRun) > 15);
   if (!drops.length) {
-    $('#drops').replaceChildren(el('p', { className: 'empty', textContent: 'Nenhuma queda ≥20% agora.' }));
+    $('#drops').replaceChildren(el('p', { className: 'empty', textContent: `Nenhuma queda ≥${minDropPct}% agora.` }));
     return;
   }
   $('#drops').replaceChildren(table(['Item', 'Atual', 'Média 6h', 'Queda', 'Vol.'], drops.map(d => ({
