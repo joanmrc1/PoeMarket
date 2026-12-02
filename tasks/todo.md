@@ -106,11 +106,11 @@ Windows para rodar `npm start` no logon e reiniciar se o processo cair.
 
 **Aceite:**
 - [x] `npm run install-task` cria a tarefa
-- [ ] Depois de reiniciar o PC, o coletor volta sozinho
+- [x] Depois de reiniciar o PC, o coletor volta sozinho
 - [x] Se o processo for encerrado à força, ele reinicia em até 5 min
 
 **Verificação:**
-- [ ] Reiniciar o PC e conferir no log o novo ciclo
+- [x] Reiniciar o PC e conferir no log o novo ciclo
 
 **Dependências:** T3
 **Arquivos:** `scripts/install-task.ps1`, `package.json`
