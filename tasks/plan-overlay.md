@@ -51,9 +51,9 @@ O3 trades.js (tabela + lucro, com testes)
 
 ### O3: `src/trades.js`: operações e lucro — S
 **Aceite:**
-- [ ] Tabela `trades` criada sem tocar em `prices`
-- [ ] Custo médio, lucro realizado e estoque por item (comprar 10×2c e vender 10×3c = +10c)
-- [ ] Venda maior que o estoque é recusada
+- [x] Tabela `trades` criada sem tocar em `prices`
+- [x] Custo médio, lucro realizado e estoque por item (comprar 10×2c e vender 10×3c = +10c)
+- [x] Venda maior que o estoque é recusada
 **Verificação:** `npm test`
 **Arquivos:** `src/trades.js`, `src/db.js`, `test/trades.test.js`
 

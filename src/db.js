@@ -20,6 +20,21 @@ export function openDb(file = 'data/poemarket.db') {
       season_day    INTEGER            -- filled by T4
     );
     CREATE INDEX IF NOT EXISTS prices_item_ts ON prices (league, item_id, ts);
+    -- Written only by the overlay (src/trades.js).
+    CREATE TABLE IF NOT EXISTS trades (
+      id            INTEGER PRIMARY KEY,
+      ts            TEXT NOT NULL,     -- ISO 8601 UTC
+      league        TEXT NOT NULL,
+      item_id       TEXT NOT NULL,
+      item_name     TEXT,
+      side          TEXT NOT NULL CHECK (side IN ('buy', 'sell')),
+      qty           INTEGER NOT NULL CHECK (qty > 0),
+      price         REAL NOT NULL,     -- unit price as typed
+      currency      TEXT NOT NULL CHECK (currency IN ('chaos', 'divine')),
+      chaos_per_div REAL NOT NULL,     -- rate used to convert to divine
+      price_div     REAL NOT NULL      -- unit price in divine
+    );
+    CREATE INDEX IF NOT EXISTS trades_item ON trades (league, item_id, ts);
   `);
   return db;
 }
