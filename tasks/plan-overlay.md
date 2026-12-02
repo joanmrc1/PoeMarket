@@ -59,16 +59,16 @@ O3 trades.js (tabela + lucro, com testes)
 
 ### O4: Aba Operações — M
 **Aceite:**
-- [ ] Formulário compra/venda (item, quantidade, preço em chaos ou divine)
-- [ ] Tabela de lucro, estoque e custo médio por item
-- [ ] Clicar numa oportunidade preenche a compra
-- [ ] Operações continuam salvas após reabrir
+- [x] Formulário compra/venda (item, quantidade, preço em chaos ou divine)
+- [x] Tabela de lucro, estoque e custo médio por item
+- [x] Clicar numa oportunidade preenche a compra
+- [x] Operações continuam salvas após reabrir
 **Verificação:** teste manual + `npm test`
 **Arquivos:** `overlay/main.js`, `overlay/preload.js`, `overlay/renderer.js`, `overlay/index.html`
 **Depende de:** O2, O3
 
 ### Checkpoint final
-- [ ] Todos os Success Criteria da SPEC-overlay atendidos
+- [x] Todos os Success Criteria da SPEC-overlay atendidos
 
 ## Risks and Mitigations
 

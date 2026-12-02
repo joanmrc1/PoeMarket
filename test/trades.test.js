@@ -56,3 +56,12 @@ test('positions are per item and per league', () => {
   recordTrade(db, { ...trade('buy', 1, 2), league: 'Other' });
   assert.deepEqual(positions(db, 'L').map(p => p.item_id).sort(), ['a', 'b']);
 });
+
+test('currentRate is the latest known chaos/divine rate of the league', async () => {
+  const { currentRate, insertPrices } = await import('../src/db.js');
+  const db = openDb(':memory:');
+  const p = (ts, chaos_per_div) => ({ ts, league: 'L', type: 'Currency', item_id: 'x', price_div: 1, volume_div: 1, chaos_per_div });
+  insertPrices(db, [p('2026-12-01T00:00:00Z', 90), p('2026-12-02T00:00:00Z', 110), p('2026-12-03T00:00:00Z', null)]);
+  assert.equal(currentRate(db, 'L'), 110);
+  assert.equal(currentRate(db, 'Other'), null);
+});

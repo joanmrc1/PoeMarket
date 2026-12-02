@@ -86,13 +86,13 @@ textos da interface em português.
 
 ## Success Criteria
 
-- [ ] `Ctrl+Shift+M` mostra e esconde o overlay por cima do PoE2 em janela sem bordas.
-- [ ] A aba Oportunidades mostra a mesma lista que `npm run drops` para a liga escolhida.
-- [ ] A lista se atualiza sozinha e mostra o horário da última coleta.
-- [ ] Clicar num item preenche o formulário de compra.
-- [ ] Comprar 10 por 2c e vender 10 por 3c mostra um lucro de 10c para o item.
-- [ ] As operações continuam salvas depois de fechar e reabrir o overlay.
-- [ ] Testes de `trades.js` passando.
+- [x] `Ctrl+Shift+M` mostra e esconde o overlay por cima do PoE2 em janela sem bordas.
+- [x] A aba Oportunidades mostra a mesma lista que `npm run drops` para a liga escolhida.
+- [x] A lista se atualiza sozinha e mostra o horário da última coleta.
+- [x] Clicar num item preenche o formulário de compra.
+- [x] Comprar 10 por 2c e vender 10 por 3c mostra um lucro de 10c para o item.
+- [x] As operações continuam salvas depois de fechar e reabrir o overlay.
+- [x] Testes de `trades.js` passando.
 
 ## Out of Scope (Deferred)
 

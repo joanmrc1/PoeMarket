@@ -65,3 +65,9 @@ export function insertPrices(db, rows) {
 export function firstSeen(db, league) {
   return db.prepare('SELECT MIN(ts) AS ts FROM prices WHERE league = ?').get(league).ts ?? null;
 }
+
+export function currentRate(db, league) {
+  return db.prepare(`
+    SELECT chaos_per_div FROM prices WHERE league = ? AND chaos_per_div > 0 ORDER BY ts DESC LIMIT 1
+  `).get(league)?.chaos_per_div ?? null;
+}

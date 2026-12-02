@@ -2,13 +2,23 @@ import { app, BrowserWindow, globalShortcut, ipcMain, screen } from 'electron';
 import path from 'node:path';
 import { closeSync, openSync, readSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { openDb } from '../src/db.js';
+import { openDb, lastPrices, currentRate } from '../src/db.js';
 import { leagues, currentDrops } from '../src/drops.js';
+import { positions, recordTrade } from '../src/trades.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const db = openDb(path.join(here, '..', 'data', 'poemarket.db'));
+const db = openDb(process.env.POEMARKET_DB ?? path.join(here, '..', 'data', 'poemarket.db'));
 ipcMain.handle('leagues', () => leagues(db));
 ipcMain.handle('drops', (_e, league) => ({ ...currentDrops(db, league), lastRun: lastRun(league) }));
+ipcMain.handle('positions', (_e, league) => {
+  const now = lastPrices(db, league);
+  return {
+    chaos_per_div: currentRate(db, league),
+    positions: positions(db, league).map(p => ({ ...p, price_div: now.get(p.item_id)?.price_div ?? null })),
+  };
+});
+// The rate is taken here, not from the renderer, so a trade always uses the latest collected one.
+ipcMain.handle('record', (_e, t) => recordTrade(db, { ...t, chaos_per_div: currentRate(db, t.league) }));
 
 // The DB only stores price changes, so the last collector run comes from its log.
 function lastRun(league) {
