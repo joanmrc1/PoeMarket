@@ -25,6 +25,11 @@ test('ignores items priced above 5 divine', () => {
   assert.equal(findDrops([row('pricey', h(7), 20), row('pricey', h(0.5), 8)], now).length, 0);
 });
 
+test('ignores items traded below 1 divine of volume', () => {
+  const thin = { ...row('thin', h(0.5), 0.1), volume_div: 0.0008 };
+  assert.equal(findDrops([row('thin', h(7), 1), thin], now).length, 0);
+});
+
 test('stable price is not a drop', () => {
   assert.equal(findDrops([row('flat', h(10), 1)], now).length, 0);
 });

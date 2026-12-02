@@ -4,6 +4,8 @@ export const CONFIG = {
   windowHours: 6,
   minDropPct: 20,
   maxPriceDiv: 5,
+  // shortcut: picked from the first ~5h of data (02/12/2026), revisit after a week
+  minVolumeDiv: 1,
 };
 
 // Only price changes are stored, so a plain AVG would overweight short-lived values.
@@ -28,7 +30,7 @@ export function findDrops(readings, now = new Date(), cfg = CONFIG) {
   for (const rows of byItem.values()) {
     const last = rows.at(-1);
     const avg = timeWeightedAvg(rows, startMs, nowMs);
-    if (!avg || last.price_div > cfg.maxPriceDiv) continue;
+    if (!avg || last.price_div > cfg.maxPriceDiv || !(last.volume_div >= cfg.minVolumeDiv)) continue;
     const dropPct = (1 - last.price_div / avg) * 100;
     if (dropPct >= cfg.minDropPct) drops.push({ ...last, avg_div: avg, drop_pct: dropPct });
   }
