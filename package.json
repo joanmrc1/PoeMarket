@@ -11,6 +11,7 @@
     "collect-once": "node src/collector.js once",
     "start": "node src/collector.js loop",
     "drops": "node src/drops.js",
+    "probe-types": "node scripts/probe-types.js",
     "install-task": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-task.ps1",
     "overlay": "electron overlay/main.js"
   },

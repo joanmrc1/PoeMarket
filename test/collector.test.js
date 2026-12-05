@@ -37,6 +37,14 @@ test('a failing type is reported and does not block the others', async () => {
   assert.deepEqual(r.errors, ['Runes: HTTP 500']);
 });
 
+test('a type with no lines is reported as empty (poe.ninja answers 200 for unknown types)', async () => {
+  const db = openDb(':memory:');
+  const fetch = async (_l, type) => type === 'Renamed' ? { ...structuredClone(fixture), lines: [] } : structuredClone(fixture);
+  const r = await collectOnce({ db, league: 'L', types: ['Currency', 'Renamed'], fetch });
+  assert.deepEqual(r.empty, ['Renamed']);
+  assert.deepEqual(r.errors, []);
+});
+
 test('chaos rate from Currency is stored on rows', async () => {
   const db = openDb(':memory:');
   await collectOnce({ db, league: 'L', types: ['Currency'], fetch: async () => structuredClone(fixture) });

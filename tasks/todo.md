@@ -118,4 +118,18 @@ Windows para rodar `npm start` no logon e reiniciar se o processo cair.
 
 ## Checkpoint final (até 10/12)
 - [x] Todos os Success Criteria da SPEC atendidos
-- [ ] Coletor pronto para a nova liga no dia 11/12
+- [x] Coletor pronto para a nova liga no dia 11/12 (05/12: a lista de ligas é lida a
+      cada ciclo; teste com o nome real "Conquerors of Wraeclast"; o log mostra os tipos
+      vazios, porque um tipo desconhecido responde 200 sem linhas)
+
+## Dia 11/12: PoE2 1.0, liga "Conquerors of Wraeclast"
+
+A liga sai algumas horas depois do fim da atual (≈13h PT = 18h de Brasília).
+- [ ] O log mostra `LEAGUES poe2: Conquerors of Wraeclast` e linhas `OK [poe2:Conquerors of Wraeclast] saved=N`
+- [ ] Algumas horas depois, `grep "Conquerors" logs/collector.log | grep empty` não mostra
+      tipos vazios (nas primeiras horas é normal vir vazio, porque ainda não há trocas)
+- [ ] Comparar o menu do poe.ninja (economia da liga nova) com `CONFIG.types.poe2` e rodar
+      `npm run probe-types -- poe2 "Conquerors of Wraeclast" <TiposNovos...>`
+- [ ] Se aparecer tipo novo ou renomeado: corrigir `CONFIG.types.poe2` e reiniciar a tarefa
+      "PoeMarket Collector"
+- [ ] No overlay, clicar na liga nova (ele lembra a última liga escolhida)

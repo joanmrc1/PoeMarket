@@ -57,26 +57,29 @@ export function changedRows(overview, { game = 'poe2', ts, league, type, chaosPe
     }));
 }
 
-// One collection cycle. Returns { saved, errors }; a failing type does not stop the others.
+// One collection cycle. Returns { saved, errors, empty }; a failing type does not stop the others.
+// An unknown type answers 200 with no lines, so empty types are reported: a renamed type shows up there.
 export async function collectOnce({ db, game = 'poe2', league, types = CONFIG.types[game], fetch = fetchOverview }) {
   const ts = new Date().toISOString();
   const last = lastPrices(db, league, game);
   const day = seasonDay(firstSeen(db, league, game), ts);
   const rows = [];
   const errors = [];
+  const empty = [];
   let chaosPerDiv = null;
   for (const type of types) {
     try {
       const overview = await fetch(league, type, game);
       // Currency comes first in CONFIG.types, so its chaos rate is used for every type.
       chaosPerDiv ??= divineFactor(overview).chaosPerDiv;
+      if (!overview.lines?.length) empty.push(type);
       rows.push(...changedRows(overview, { game, ts, league, type, chaosPerDiv, last, day }));
     } catch (e) {
       errors.push(`${type}: ${e.message}`);
     }
   }
   insertPrices(db, rows);
-  return { saved: rows.length, errors };
+  return { saved: rows.length, errors, empty };
 }
 
 function log(line) {
@@ -107,8 +110,8 @@ async function cycle(db) {
     for (const league of knownLeagues[game]) {
       const tag = logTag(game, league);
       try {
-        const { saved, errors } = await collectOnce({ db, game, league });
-        log(`${errors.length ? 'PARTIAL' : 'OK'} ${tag} saved=${saved}${errors.length ? ` errors: ${errors.join('; ')}` : ''}`);
+        const { saved, errors, empty } = await collectOnce({ db, game, league });
+        log(`${errors.length ? 'PARTIAL' : 'OK'} ${tag} saved=${saved}${empty.length ? ` empty: ${empty.join(',')}` : ''}${errors.length ? ` errors: ${errors.join('; ')}` : ''}`);
         ok &&= errors.length === 0;
       } catch (e) {
         log(`ERROR ${tag} ${e.message}`);

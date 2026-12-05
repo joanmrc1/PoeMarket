@@ -16,6 +16,12 @@ test('a new season league shows up as soon as poe.ninja lists it', () => {
   assert.deepEqual(seasonLeagues(next), ['Next Season', 'Forbidden Rites', 'Runes of Aldur']);
 });
 
+// PoE2 1.0 league announced for 11/12/2026; the HC name follows the current "HC <league>" pattern.
+test('the 11/12 league "Conquerors of Wraeclast" is collected, its HC version is not', () => {
+  const next = [{ id: 'Conquerors of Wraeclast' }, { id: 'HC Conquerors of Wraeclast' }, { id: 'Standard' }, { id: 'Hardcore' }];
+  assert.deepEqual(seasonLeagues(next), ['Conquerors of Wraeclast']);
+});
+
 test('season day counts from the first collected reading', () => {
   assert.equal(seasonDay(null, '2026-12-11T10:00:00Z'), 1);
   assert.equal(seasonDay('2026-12-11T10:00:00Z', '2026-12-12T09:59:59Z'), 1);
