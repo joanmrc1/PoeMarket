@@ -2,3 +2,6 @@ node_modules/
 data/
 logs/
 .claude/settings.local.json
+
+# Vídeos de referência (grandes demais para o git; só os resumos .md são versionados)
+docs/ideas/*.mp4
