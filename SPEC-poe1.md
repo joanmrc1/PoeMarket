@@ -82,11 +82,20 @@ test/             → conversão chaos→divine do PoE1, separação por jogo
 
 ## Success Criteria
 
-- [ ] O coletor grava preços dos dois jogos, com os do PoE1 convertidos para divine.
-- [ ] Os dados atuais continuam lá, marcados como `poe2`.
-- [ ] O overlay mostra só o jogo ativo, inclusive na liga `Standard`, que existe nos dois.
-- [ ] As operações do PoE1 e do PoE2 não se misturam no lucro.
-- [ ] Os testes passam.
+- [x] O coletor grava preços dos dois jogos, com os do PoE1 convertidos para divine.
+- [x] Os dados atuais continuam lá, marcados como `poe2`.
+- [x] O overlay mostra só o jogo ativo, inclusive na liga `Standard`, que existe nos dois.
+- [x] As operações do PoE1 e do PoE2 não se misturam no lucro.
+- [x] Os testes passam.
+
+**Verificação (05/12/2026):**
+- Banco: 45.254 linhas `poe1` (Covens) desde 02/12 22:56 UTC, convertidas para divine
+  (1 chaos ≈ 0,00557 div com ≈179,7 c/div). 67.820 linhas `poe2`. Nenhuma linha sem `game`.
+- Backup pré-migração: os 20.464 preços e os 4 trades estão no banco atual, todos como `poe2`.
+- Overlay: todas as consultas (ligas, quedas, últimos preços, cotação, posições, gravação
+  de trade) filtram por `game`. Os testes cobrem a mesma liga nos dois jogos e os trades
+  separados. A detecção do PoE1 foi testada com o jogo aberto em 02/12.
+- `npm test`: 30/30.
 
 ## Out of Scope
 
