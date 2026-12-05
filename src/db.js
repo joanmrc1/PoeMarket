@@ -60,6 +60,8 @@ export function openDb(file = 'data/poemarket.db') {
     );
     -- Next hour (unix) to ask the GGG API, per game.
     CREATE TABLE IF NOT EXISTS cx_cursor (game TEXT PRIMARY KEY, next_id INTEGER NOT NULL);
+    -- Readable names for those ids (src/names.js).
+    CREATE TABLE IF NOT EXISTS cx_names (game TEXT NOT NULL, gid TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (game, gid));
   `);
   return db;
 }

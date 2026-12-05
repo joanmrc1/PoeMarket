@@ -76,6 +76,8 @@ de 168 a 190 chaos bate com o poe.ninja). Em pares com pouco volume há valores 
 ```
 src/flip.js         → rates(lastPrices) e flipResult(compra, venda, rates): conta pura
 src/ggg.js          → fetchHour(game, id), marketsToRows(json, game, leagues)
+src/candidates.js   → V2: flips entre moedas a partir de cx_markets
+src/names.js        → V2: nomes dos ids da GGG (RePoE) em cx_names
 src/db.js           → tabelas cx_markets e cx_cursor
 src/collector.js    → no ciclo: coleta a próxima hora fechada da GGG
 scripts/cx-backfill.js
@@ -113,8 +115,50 @@ test/flip.test.js, test/ggg.test.js, test/fixtures/cx-*.json
       184.536 linhas PoE2 e 168.973 PoE1. A hora que já existia foi pulada.)
 - [x] Os testes passam. (05/12: 47/47.)
 
-## Próximo passo (V2, fora desta SPEC)
+## V2: mercados candidatos (aba "Mercados" no overlay)
 
-Lista de **mercados candidatos**: pares com faixa larga e volume alto de forma recorrente
-(margem × volume), usando `cx_markets`. Precisa de alguns dias de dados e de nomes legíveis
-para os ids da GGG.
+Feita em 05/12/2026, com os 7 dias do backfill.
+
+**O que os dados permitem ver:** como `cx_markets` são trocas que aconteceram, a faixa
+mínima/máxima da hora quase não mostra o spread do livro (Wisdom↔Exalt: 60 a 60). O sinal
+que aparece é o **flip entre moedas**: o mesmo item negociado a preços diferentes em chaos,
+exalt e divine. Por isso a V2 lista esse tipo de flip. O flip de spread continua na calculadora.
+
+**Conta** (`src/candidates.js`):
+
+- **Preço da hora** = volume da moeda ÷ volume do item (média das trocas). É bem mais
+  estável que o lowest/highest, que tem valores absurdos.
+- **Cotação da hora:** dos próprios pares chaos↔div e exalt↔div da GGG. Batem com o poe.ninja.
+- **Margem da hora** = preço de venda em div ÷ preço de compra em div − 1, para cada
+  direção (comprar em X, vender em Y).
+- **Margem** = mediana das horas em que o item trocou nas duas moedas. **Volume** = soma,
+  hora a hora, do lado mais fino (é ele que limita o flip). **Ordem** = margem × volume.
+- **Filtros:**
+  - margem ≥ 5%;
+  - presente em ≥ 25% das horas da janela (recorrente, não um caso isolado);
+  - margem ≤ 100%, porque acima disso são erros de digitação ou mercados vazios
+    (ex.: uma essência "vendida" por 3.000.000%).
+
+**Tela:** janela de 24h ou 7 dias. Colunas: Item, Compra, Vende, Margem e Vol./dia.
+O preço aparece no formato do jogo ("8.68 div", ou "1 c por 30" quando o item é barato).
+Tocar numa linha abre o mercado na aba Flip, que refaz a conta com a cotação de agora.
+
+**Nomes:** a API da GGG só dá ids. Os nomes vêm do RePoE (export público da lista de itens do
+jogo; em 05/12 nomeou 100% dos ids negociados), na tabela `cx_names`. O coletor só baixa
+quando aparece um id sem nome (liga nova), no máximo 1 vez por dia por jogo. Até lá, o
+nome é o id separado em palavras.
+
+**Achado nos dados (05/12):** no PoE2, quase todo item sai mais barato em chaos que em divine
+(Omen of Light 126 c = 10,1 div, vendido a 12,8 div). A conta usa a cotação média chaos↔div
+da hora (12,5 c). Converter de volta custa a faixa desse par (11 a 13 c), então o lucro real do
+ciclo é menor que a margem mostrada. É preciso conferir no jogo antes de girar volume.
+
+### Critérios da V2
+
+- [x] A aba lista os mercados com margem recorrente nos dois jogos, com nomes legíveis.
+      (05/12: PoE2 Fracturing Orb 80 c → 8,68 div, +28,7%; PoE1 Stacked Deck 4,1 c → 1 div
+      por 41, +9,5%.)
+- [x] Tocar numa linha abre o par na calculadora. (Fracturing: +35,7% com a cotação de agora.)
+- [x] O coletor busca nomes só quando falta algum.
+- [x] Os testes passam. (05/12: 56/56.)
+- [ ] Conferir no jogo um candidato do topo (preço no livro, conversão de volta).

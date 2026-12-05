@@ -3,6 +3,7 @@ import { fetchOverview, fetchLeagues } from './ninja.js';
 import { openDb, lastPrices, insertPrices, firstSeen, GAMES } from './db.js';
 import { isSeasonLeague } from './games.js';
 import { collectCxHour } from './ggg.js';
+import { fetchNames, saveNames, missingNames } from './names.js';
 
 export const CONFIG = {
   intervalMs: 5 * 60 * 1000,
@@ -106,10 +107,30 @@ async function cxStep(db, game) {
   if (Date.now() < (cxRetryAt[game] ?? 0)) return;
   try {
     const r = await collectCxHour({ db, game });
-    if (!r.skipped) log(`CX [${game}] hour=${new Date(r.id * 1000).toISOString().slice(0, 13)}h saved=${r.saved}`);
+    if (r.skipped) return;
+    log(`CX [${game}] hour=${new Date(r.id * 1000).toISOString().slice(0, 13)}h saved=${r.saved}`);
+    await namesStep(db, game, new Date((r.id - 24 * 3600) * 1000).toISOString());
   } catch (e) {
     cxRetryAt[game] = Date.now() + CX_RETRY_MS;
     log(`ERROR CX [${game}] ${e.message} (retry in 30 min)`);
+  }
+}
+
+// Names for new ids (a new league brings new items): fetched only when some are missing, at most
+// once a day per game. A failure is logged and never stops the price collection.
+const NAMES_EVERY_MS = 24 * 3600 * 1000;
+const namesTriedAt = {};
+async function namesStep(db, game, since) {
+  if (Date.now() - (namesTriedAt[game] ?? 0) < NAMES_EVERY_MS) return;
+  const missing = missingNames(db, game, since);
+  if (!missing) return;
+  namesTriedAt[game] = Date.now();
+  try {
+    const names = await fetchNames(game);
+    saveNames(db, game, names);
+    log(`NAMES [${game}] ${names.size} names, ${missingNames(db, game, since)} of ${missing} ids still unnamed`);
+  } catch (e) {
+    log(`ERROR NAMES [${game}] ${e.message} (retry in 24h)`);
   }
 }
 

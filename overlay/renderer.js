@@ -266,6 +266,62 @@ for (const t of $$('[data-flip-cur]')) {
 }
 $('#flip-reset').onclick = () => { resetFlip(); updateFlip(); };
 
+// ---- Candidate markets (GGG hourly digests): buy an item in one currency, sell it in another ----
+
+let marketHours = Number(localStorage.getItem('marketHours') ?? 24);
+
+// A price as the game's order screen shows it: "8.5 div", or "1 c por 58" for cheap items.
+// Only from 10 per unit up: rounding "1 por 2.7" to 3 would move the price by 10%.
+function marketPrice(p) {
+  return p >= 0.1 ? { amount: fmt(p), qty: '1' } : { amount: '1', qty: String(Math.round(1 / p)) };
+}
+const priceText = (p, cur) => {
+  const { amount, qty } = marketPrice(p);
+  return qty === '1' ? `${amount} ${CUR[cur]}` : `${amount} ${CUR[cur]} por ${qty}`;
+};
+
+// Fills the calculator with a market's typical prices, to check it against today's rates.
+function flipFrom(m) {
+  const b = marketPrice(m.buyPrice), s = marketPrice(m.sellPrice);
+  Object.assign(flip, { field: 'buyAmount', buyAmount: b.amount, buyQty: b.qty, buyCurrency: m.buy, sellAmount: s.amount, sellQty: s.qty, sellCurrency: m.sell });
+  showTab('flip');
+  updateFlip();
+}
+
+function renderMarkets({ lastHour, rates, list }) {
+  for (const b of $$('#markets-hours button')) b.classList.toggle('active', Number(b.dataset.v) === marketHours);
+  if (!lastHour) {
+    $('#markets-status').textContent = 'Sem dados da GGG nesta liga ainda.';
+    $('#markets').replaceChildren();
+    return;
+  }
+  const r = [rates.exalted && `${fmt(rates.exalted)} ex`, rates.chaos && `${fmt(rates.chaos)} c`].filter(Boolean).join(' = ');
+  $('#markets-status').textContent = `Trocas até ${hhmm(Date.parse(lastHour) + 3600_000)} · 1 div = ${r || '?'} · medianas por hora`;
+  if (!list.length) {
+    $('#markets').replaceChildren(el('p', { className: 'empty', textContent: 'Nenhum mercado com margem recorrente.' }));
+    return;
+  }
+  $('#markets').replaceChildren(table(['Item', 'Compra', 'Vende', 'Margem', 'Vol./dia'], list.map(m => ({
+    title: `Margem ≥5% em ${m.hitHours} de ${m.hours} horas com troca nas duas moedas (de ${m.of}) · clique para abrir no Flip`,
+    onclick: () => flipFrom(m),
+    cells: [
+      [m.name, 'name'],
+      [priceText(m.buyPrice, m.buy), 'num'],
+      [priceText(m.sellPrice, m.sell), 'num'],
+      [`+${fmt(m.margin * 100)}%`, 'num drop'],
+      [`${fmt(m.volDiv / m.of * 24)} div`, 'num dim'],
+    ],
+  }))));
+}
+
+for (const b of $$('#markets-hours button')) {
+  b.onclick = () => { marketHours = Number(b.dataset.v); localStorage.setItem('marketHours', marketHours); refreshMarkets(); };
+}
+
+async function refreshMarkets() {
+  if (league) renderMarkets(await window.poe.markets(game, league, marketHours));
+}
+
 // ---- Refresh ----
 
 async function refreshPositions() {
@@ -282,6 +338,7 @@ async function refresh() {
     await refreshPositions();
     renderDrops(await window.poe.drops(game, league));
     await updateFlip(); // rates may have changed
+    await refreshMarkets();
   } catch (e) {
     $('#status').textContent = `Erro: ${e.message}`;
   }

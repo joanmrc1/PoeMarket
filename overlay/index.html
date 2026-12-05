@@ -19,6 +19,7 @@
     <button class="tab active" data-tab="drops">Oportunidades</button>
     <button class="tab" data-tab="trades">Operações</button>
     <button class="tab" data-tab="flip">Flip</button>
+    <button class="tab" data-tab="markets">Mercados</button>
   </nav>
   <main>
     <section id="tab-drops">
@@ -82,6 +83,16 @@
         <div id="flip-result" class="flip-result"></div>
         <p id="flip-rates" class="status"></p>
       </div>
+    </section>
+    <section id="tab-markets" hidden>
+      <div class="row">
+        <div class="toggle" id="markets-hours">
+          <button data-v="24">24h</button><button data-v="168">7 dias</button>
+        </div>
+        <span class="dim small">Mesmo item, preço diferente em outra moeda</span>
+      </div>
+      <p id="markets-status" class="status"></p>
+      <div id="markets"></div>
     </section>
   </main>
   <script src="renderer.js"></script>

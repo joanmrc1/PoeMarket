@@ -9,6 +9,8 @@ import { positions, recordTrade } from '../src/trades.js';
 import { logTag } from '../src/collector.js';
 import { detectGame } from '../src/games.js';
 import { perDivine, flipResult } from '../src/flip.js';
+import { candidates, hourRates } from '../src/candidates.js';
+import { namesOf, fallbackName } from '../src/names.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const db = openDb(process.env.POEMARKET_DB ?? path.join(here, '..', 'data', 'poemarket.db'));
@@ -33,6 +35,20 @@ ipcMain.handle('flip', (_e, { game, league, buy, sell }) => {
   } catch (e) {
     return { rates, ratesTs, error: e.message };
   }
+});
+
+// Candidate markets from the GGG hourly digests of the last `hours` hours.
+ipcMain.handle('markets', (_e, { game, league, hours }) => {
+  const lastHour = db.prepare('SELECT MAX(hour_ts) AS h FROM cx_markets WHERE game = ? AND league = ?').get(game, league).h;
+  if (!lastHour) return { lastHour: null, list: [] };
+  const since = new Date(Date.parse(lastHour) - (hours - 1) * 3600_000).toISOString();
+  const rows = db.prepare('SELECT * FROM cx_markets WHERE game = ? AND league = ? AND hour_ts >= ?').all(game, league, since);
+  const names = namesOf(db, game);
+  return {
+    lastHour,
+    rates: hourRates(rows.filter(r => r.hour_ts === lastHour)),
+    list: candidates(rows).map(c => ({ ...c, name: names.get(c.item) ?? fallbackName(c.item) })),
+  };
 });
 
 // Asks Windows which game is running (by executable folder) and tells the page. Null when none is.
