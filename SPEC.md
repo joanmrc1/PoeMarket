@@ -107,14 +107,35 @@ export async function fetchLeagues() {
 ## Success Criteria
 
 - [ ] `npm run collect-once` grava as moedas da liga atual no SQLite.
-- [ ] Rodando 24h seguidas sem cair, com leituras em todos os ciclos ou erros
-      registrados no log.
+- [x] Rodando 24h seguidas sem cair, com leituras em todos os ciclos ou erros
+      registrados no log. (01/12 23:13 → 05/12 03:11 UTC, maior buraco entre ciclos
+      de 7 min; os 3 timeouts foram registrados e o loop seguiu.)
 - [ ] Numa segunda leitura sem mudança de preço, nenhuma linha nova é gravada.
 - [ ] Depois de reiniciar o PC, o coletor volta sozinho sem ação manual.
 - [ ] Desligando a internet por 10 min, o coletor sobrevive e volta a gravar.
 - [ ] `npm run drops` lista as quedas ≥20% (ou informa que não há nenhuma).
-- [ ] Medida e anotada a frequência real de atualização do poe.ninja.
+- [x] Medida e anotada a frequência real de atualização do poe.ninja (ver abaixo).
 - [ ] Testes unitários passando com `npm test`.
+
+## Frequência real do poe.ninja (medida em 05/12/2026)
+
+Fonte: `logs/collector.log`, que registra todo ciclo, inclusive os com `saved=0`.
+Período: PoE2 de 01/12 a 05/12 (≈76h, duas ligas) e PoE1 Covens de 02/12 a 05/12 (≈51h).
+
+- **Uma atualização por hora** nos dois jogos: 1,03/h no PoE2 e 1,05/h no PoE1.
+  O intervalo típico entre atualizações fica entre 57 e 64 min.
+- **O minuto não é fixo.** Ele vai mudando aos poucos ao longo do dia e quase sempre
+  cai entre :05 e :40 UTC.
+- **Muitas vezes a atualização chega em duas partes, em 2 ciclos seguidos** (51 de 78
+  no PoE2): alguns tipos atualizam alguns minutos antes dos outros.
+- Só ≈15% dos ciclos gravam alguma coisa. Os outros 85% respondem igual ao anterior.
+
+**Consequências:**
+- Manter o ciclo de 5 min. Ele pega cada atualização no máximo 5 min depois que ela
+  sai, e os ciclos que não mudam nada não gravam linha nenhuma. Um ciclo de hora em
+  hora não serviria, porque o minuto da atualização não é fixo.
+- A média de 6h usa só ≈6 leituras por item. Uma queda aparece no máximo ≈1h depois
+  de acontecer no mercado.
 
 ## Out of Scope (Deferred)
 

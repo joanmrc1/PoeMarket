@@ -79,8 +79,8 @@ a liga atual da season a cada ciclo, então troca sozinho no dia 11/12.
 **Tamanho:** M
 
 ## Checkpoint B: começa a coleta real
-- [ ] Coletor rodando 24h na season atual
-- [ ] Frequência real de atualização do poe.ninja medida e anotada na SPEC
+- [x] Coletor rodando 24h na season atual
+- [x] Frequência real de atualização do poe.ninja medida e anotada na SPEC (≈1x por hora)
 
 ## Task 5: Comando `npm run drops`
 
