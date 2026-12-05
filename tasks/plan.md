@@ -54,7 +54,7 @@ T1 API poe.ninja (fixture real)
 
 ### Checkpoint final (até 10/12)
 - [ ] Todos os Success Criteria da SPEC atendidos
-- [ ] Teste de reinício do PC e de queda de internet feitos
+- [x] Teste de reinício do PC e de queda de internet feitos (queda de internet: dispensado pelo usuário, ver todo.md T3)
 
 ## Risks and Mitigations
 

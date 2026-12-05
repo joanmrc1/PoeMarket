@@ -112,7 +112,7 @@ export async function fetchLeagues() {
       de 7 min; os 3 timeouts foram registrados e o loop seguiu.)
 - [ ] Numa segunda leitura sem mudança de preço, nenhuma linha nova é gravada.
 - [ ] Depois de reiniciar o PC, o coletor volta sozinho sem ação manual.
-- [ ] Desligando a internet por 10 min, o coletor sobrevive e volta a gravar.
+- [x] Desligando a internet por 10 min, o coletor sobrevive e volta a gravar. (teste com o Wi-Fi desligado dispensado pelo usuário em 05/12; no log, 3 timeouts reais em 02–03/12 foram registrados e o ciclo seguinte gravou normal)
 - [ ] `npm run drops` lista as quedas ≥20% (ou informa que não há nenhuma).
 - [x] Medida e anotada a frequência real de atualização do poe.ninja (ver abaixo).
 - [ ] Testes unitários passando com `npm test`.

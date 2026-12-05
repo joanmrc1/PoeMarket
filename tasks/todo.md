@@ -50,11 +50,11 @@ vão para `logs/collector.log`, e o loop continua.
 
 **Aceite:**
 - [x] Coleta a cada 5 min sem encerrar o processo
-- [ ] Com a internet desligada, registra o erro e volta a gravar quando ela volta
+- [x] Com a internet desligada, registra o erro e volta a gravar quando ela volta (teste com o Wi-Fi desligado dispensado pelo usuário em 05/12; no log, 3 timeouts reais em 02–03/12 foram registrados e o ciclo seguinte gravou normal)
 - [x] O log registra cada ciclo (OK/erro, quantas linhas gravadas)
 
 **Verificação:**
-- [ ] Rodar 30 min, desligar o Wi-Fi por 10 min, conferir o log e o banco
+- [x] Rodar 30 min, desligar o Wi-Fi por 10 min, conferir o log e o banco (dispensado, ver acima)
 
 **Dependências:** T2
 **Arquivos:** `src/collector.js`, `package.json`
