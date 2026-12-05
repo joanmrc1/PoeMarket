@@ -18,6 +18,7 @@
   <nav class="tabs">
     <button class="tab active" data-tab="drops">Oportunidades</button>
     <button class="tab" data-tab="trades">Operações</button>
+    <button class="tab" data-tab="flip">Flip</button>
   </nav>
   <main>
     <section id="tab-drops">
@@ -42,7 +43,7 @@
             <button data-v="divine">div</button>
           </div>
         </div>
-        <div class="keypad">
+        <div class="keypad" data-target="trade">
           <button>7</button><button>8</button><button>9</button><button data-k="back">⌫</button>
           <button>4</button><button>5</button><button>6</button><button data-k="clear">C</button>
           <button>1</button><button>2</button><button>3</button><button>.</button>
@@ -51,6 +52,36 @@
         <p id="msg" class="msg"></p>
       </div>
       <div id="positions"></div>
+    </section>
+    <section id="tab-flip" hidden>
+      <div class="form">
+        <div class="row flip-row">
+          <span class="flip-side">Compro</span>
+          <span class="field active" data-flip="buyAmount"></span>
+          <div class="toggle" data-flip-cur="buyCurrency">
+            <button data-v="chaos">c</button><button data-v="exalted">ex</button><button data-v="divine">div</button>
+          </div>
+          <span class="dim">por</span>
+          <span class="field qty" data-flip="buyQty"></span>
+        </div>
+        <div class="row flip-row">
+          <span class="flip-side">Vendo</span>
+          <span class="field" data-flip="sellAmount"></span>
+          <div class="toggle" data-flip-cur="sellCurrency">
+            <button data-v="chaos">c</button><button data-v="exalted">ex</button><button data-v="divine">div</button>
+          </div>
+          <span class="dim">por</span>
+          <span class="field qty" data-flip="sellQty"></span>
+        </div>
+        <div class="keypad" data-target="flip">
+          <button>7</button><button>8</button><button>9</button><button data-k="back">⌫</button>
+          <button>4</button><button>5</button><button>6</button><button data-k="clear">C</button>
+          <button>1</button><button>2</button><button>3</button><button>.</button>
+          <button class="wide">0</button><button class="wide" id="flip-reset">Limpar tudo</button>
+        </div>
+        <div id="flip-result" class="flip-result"></div>
+        <p id="flip-rates" class="status"></p>
+      </div>
     </section>
   </main>
   <script src="renderer.js"></script>

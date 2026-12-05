@@ -8,6 +8,7 @@ import { leagues, currentDrops } from '../src/drops.js';
 import { positions, recordTrade } from '../src/trades.js';
 import { logTag } from '../src/collector.js';
 import { detectGame } from '../src/games.js';
+import { perDivine, flipResult } from '../src/flip.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const db = openDb(process.env.POEMARKET_DB ?? path.join(here, '..', 'data', 'poemarket.db'));
@@ -22,6 +23,17 @@ ipcMain.handle('positions', (_e, { game, league }) => {
 });
 // The rate is taken here, not from the renderer, so a trade always uses the latest collected one.
 ipcMain.handle('record', (_e, t) => recordTrade(db, { ...t, chaos_per_div: currentRate(db, t.league, t.game) }));
+// Flip calculator: the math lives in src/flip.js (the page is a plain script and can't import it).
+ipcMain.handle('flip', (_e, { game, league, buy, sell }) => {
+  const rates = perDivine(lastPrices(db, league, game));
+  const ratesTs = db.prepare("SELECT MAX(ts) AS ts FROM prices WHERE game = ? AND league = ? AND item_id IN ('chaos', 'exalted')")
+    .get(game, league).ts ?? null;
+  try {
+    return { rates, ratesTs, result: flipResult(buy, sell, rates) };
+  } catch (e) {
+    return { rates, ratesTs, error: e.message };
+  }
+});
 
 // Asks Windows which game is running (by executable folder) and tells the page. Null when none is.
 function detectRunningGame() {

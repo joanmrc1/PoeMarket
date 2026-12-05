@@ -1,0 +1,114 @@
+# Spec: PoeMarket: flips (calculadora + coleta da GGG)
+
+Status: aprovado (05/12/2026): começar pela calculadora e adicionar a coleta da GGG.
+Base: os dois vídeos "Zero To Mirror" em `docs/ideas/` (PoE1 Covens e PoE2 Forbidden Rites).
+
+## Objective
+
+Ajudar a fazer **flips** no Currency Exchange do jogo, nos dois jogos:
+
+1. **Flip de spread:** comprar e vender o mesmo par. Ex.: comprar Wisdom a 90 por 1 Exalt
+   e vender a 63 por 1 Exalt, ganhando ~30% por volta.
+2. **Flip entre moedas:** comprar numa moeda e vender em outra. Ex.: Sibilant Catalyst
+   comprado por 140 Exalt e vendido por 6,25 Chaos (= 175 Exalt com 1c = 28ex), ~25%.
+
+O que importa é **margem % × volume** (velocidade de venda). Hoje essa conta é feita na
+calculadora do Windows, com o jogo parado.
+
+**Limite dos dados:** nenhuma API mostra o livro de ordens ao vivo (os 99:1 e 63:1 da
+tela). A API oficial da GGG só dá a faixa de preço de cada par **da hora que passou**.
+Por isso a V1 é uma calculadora, e a coleta da GGG prepara a futura lista de mercados.
+
+## V1a: calculadora de flip (aba "Flip" no overlay)
+
+- **Entradas**, pelo teclado na tela (o overlay nunca pega o foco):
+  - **Compro:** `[valor] [moeda] por [qtd]` (ex.: 1 ex por 90)
+  - **Vendo:** `[valor] [moeda] por [qtd]` (ex.: 1 ex por 63)
+  - Moedas: **chaos, exalt, divine** (as moedas de troca dos dois jogos). A qtd começa em 1.
+- **Saída:**
+  - **Margem %** = (venda por unidade ÷ custo por unidade) − 1, com as duas pontas
+    convertidas para divine. Em verde se positiva, em vermelho se negativa.
+  - **Lucro por volta** (na qtd de compra), na moeda de compra e em chaos ou div.
+  - **Cotações usadas** ("1 div = 466 ex = 11,6 c"), com a hora da coleta.
+- **Cotações:** o último preço do poe.ninja de `exalted` e `chaos` na liga escolhida.
+  1 divine = 1 / `price_div`. Não precisa de dado novo.
+- **Fora da V1a:** registrar o flip em Operações (precisaria escolher o item) e o custo em
+  ouro da ordem (não há dado disponível).
+
+## V1b: coleta da API da GGG
+
+**Endpoint** (público, sem credencial, testado em 05/12/2026):
+`GET https://web.poecdn.com/api/currency-exchange[/poe2]/<unix da hora>`. Sem realm = PoE1 PC.
+
+- Pedir a hora X devolve a hora que começa em X e `next_change_id` = X + 3600.
+- **A hora atual responde 404.** A GGG avisa que muitos 4xx seguidos podem bloquear o acesso.
+  Por isso, **só pede uma hora 5 min depois que ela fecha** e nunca repete um 404 no mesmo ciclo.
+- O histórico vai até julho/2024.
+
+**Coleta contínua:** a cada ciclo do coletor (5 min), para cada jogo, se a próxima hora
+já fechou, busca, grava e avança o cursor. Isso dá no máximo 1 chamada por hora por jogo.
+
+**Backfill:** `npm run cx-backfill -- <dias>` (padrão 7) preenche as horas passadas, com
+≥2 s entre as chamadas.
+
+**O que gravar:** só as ligas da season (mesma regra de `seasonLeagues`, e sem ligas
+privadas `(PL…)`) e só pares com volume > 0. Isso dá ~1000 pares por hora por jogo,
+~50 mil linhas por dia.
+
+### Banco (tabelas novas; as tabelas atuais não mudam)
+
+```
+cx_markets(game, hour_ts, league, item_a, item_b,       -- ids sem o prefixo "Metadata/Items/"
+           vol_a, vol_b, lo_a, lo_b, hi_a, hi_b,         -- volume_traded, lowest_ratio, highest_ratio
+           lo_stock_a, lo_stock_b, hi_stock_a, hi_stock_b,
+           PRIMARY KEY (game, hour_ts, league, item_a, item_b))
+cx_cursor(game PRIMARY KEY, next_id INTEGER)             -- próxima hora a pedir (unix)
+```
+
+`INSERT OR IGNORE`: rodar a mesma hora duas vezes não duplica nada.
+
+**Leitura das cotações:** `{a: 168, b: 1}` = 168 de A por 1 de B. A GGG não define o que
+"lowest" e "highest" medem. Pelos dados, são a faixa de preço das trocas na hora (o Divine
+de 168 a 190 chaos bate com o poe.ninja). Em pares com pouco volume há valores absurdos.
+
+## Project Structure
+
+```
+src/flip.js         → rates(lastPrices) e flipResult(compra, venda, rates): conta pura
+src/ggg.js          → fetchHour(game, id), marketsToRows(json, game, leagues)
+src/db.js           → tabelas cx_markets e cx_cursor
+src/collector.js    → no ciclo: coleta a próxima hora fechada da GGG
+scripts/cx-backfill.js
+overlay/            → aba Flip (reusa o teclado), IPC 'rates'
+test/flip.test.js, test/ggg.test.js, test/fixtures/cx-*.json
+```
+
+## Testing Strategy
+
+- **flip:** os dois exemplos dos vídeos dão a margem certa (Wisdom 90→63 = +42,9%,
+  Catalyst 140ex → 6,25c com 1c = 28ex = +25%). Também: prejuízo fica negativo, falta de
+  cotação vira erro claro, qtd ≠ 1.
+- **ggg:** a fixture vira linhas (ids sem prefixo, filtros de liga e de volume), o cursor
+  avança, não pede a hora atual, e gravar duas vezes não duplica.
+- **Manual:** abrir o overlay e conferir o exemplo do Wisdom. Rodar o backfill de 1 dia e
+  ver as linhas no banco.
+
+## Boundaries
+
+- **Always:** respeitar a GGG (horas fechadas, nada de 404 em loop, ≥2 s no backfill,
+  User-Agent identificado); `npm test` antes de commit; backup do banco antes da primeira
+  migração.
+- **Never:** automatizar ordens no jogo; ler a memória do jogo; usar endpoints não documentados.
+
+## Success Criteria
+
+- [ ] A aba Flip calcula os dois exemplos dos vídeos com as cotações da liga escolhida.
+- [ ] O coletor grava cada hora fechada da GGG dos dois jogos, sem pedir a hora atual.
+- [ ] O backfill preenche os últimos 7 dias.
+- [ ] Os testes passam.
+
+## Próximo passo (V2, fora desta SPEC)
+
+Lista de **mercados candidatos**: pares com faixa larga e volume alto de forma recorrente
+(margem × volume), usando `cx_markets`. Precisa de alguns dias de dados e de nomes legíveis
+para os ids da GGG.

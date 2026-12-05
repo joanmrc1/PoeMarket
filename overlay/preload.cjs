@@ -6,5 +6,6 @@ contextBridge.exposeInMainWorld('poe', {
   drops: (game, league) => ipcRenderer.invoke('drops', { game, league }),
   positions: (game, league) => ipcRenderer.invoke('positions', { game, league }),
   record: trade => ipcRenderer.invoke('record', trade),
+  flip: (game, league, buy, sell) => ipcRenderer.invoke('flip', { game, league, buy, sell }),
   onGameDetected: cb => ipcRenderer.on('game-detected', (_e, game) => cb(game)),
 });

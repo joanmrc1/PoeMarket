@@ -61,6 +61,7 @@ function setGame(g) {
   localStorage.setItem('game', g);
   league = localStorage.getItem(`league:${g}`);
   clearForm();
+  resetFlip(); // each game trades in its own currencies
   renderGames();
   refresh();
 }
@@ -145,15 +146,24 @@ for (const b of $$('#side button, #currency button')) {
 }
 for (const f of $$('.field')) f.onclick = () => { form.field = f.dataset.field; renderForm(); };
 
-for (const key of $$('.keypad button:not(#submit)')) {
+// One on-screen key applied to a field value. Decimals only where they make sense.
+function keyInput(v, k, decimal) {
+  if (k === 'back') return v.slice(0, -1);
+  if (k === 'clear') return '';
+  if (k === '.') return decimal && !v.includes('.') ? (v || '0') + '.' : v;
+  if (v.length >= 9) return v;
+  return v === '0' ? k : v + k;
+}
+
+// Both keypads share the keys; data-target says which form they type into.
+for (const key of $$('.keypad button:not([id])')) {
   key.onclick = () => {
     const k = key.dataset.k ?? key.textContent;
-    let v = form[form.field];
-    if (k === 'back') v = v.slice(0, -1);
-    else if (k === 'clear') v = '';
-    else if (k === '.') { if (form.field === 'price' && !v.includes('.')) v = (v || '0') + '.'; }
-    else if (v.length < 9) v = v === '0' ? k : v + k;
-    form[form.field] = v;
+    if (key.closest('.keypad').dataset.target === 'flip') {
+      flip[flip.field] = keyInput(flip[flip.field], k, true);
+      return updateFlip();
+    }
+    form[form.field] = keyInput(form[form.field], k, form.field === 'price');
     renderForm();
   };
 }
@@ -196,6 +206,66 @@ function renderPositions(list) {
   );
 }
 
+// ---- Flip calculator: buy in one currency, sell in the same or another ----
+
+const CUR = { chaos: 'c', exalted: 'ex', divine: 'div' };
+const defaultCur = () => (game === 'poe2' ? 'exalted' : 'chaos');
+const flip = { field: 'buyAmount' };
+
+function resetFlip() {
+  Object.assign(flip, { field: 'buyAmount', buyAmount: '', buyQty: '1', sellAmount: '', sellQty: '1', buyCurrency: defaultCur(), sellCurrency: defaultCur() });
+}
+
+const fmt = n => (Math.abs(n) >= 100 ? n.toFixed(0) : String(+n.toPrecision(3)));
+
+function renderFlip({ rates, ratesTs, result, error } = {}) {
+  for (const f of $$('[data-flip]')) {
+    f.textContent = flip[f.dataset.flip];
+    f.classList.toggle('active', f.dataset.flip === flip.field);
+  }
+  for (const t of $$('[data-flip-cur]')) {
+    for (const b of t.children) b.classList.toggle('active', b.dataset.v === flip[t.dataset.flipCur]);
+  }
+  if (!rates) return;
+  $('#flip-rates').textContent = rates.exalted || rates.chaos
+    ? `1 div = ${[rates.exalted && `${fmt(rates.exalted)} ex`, rates.chaos && `${fmt(rates.chaos)} c`].filter(Boolean).join(' = ')}`
+      + (ratesTs ? ` · cotação de ${hhmm(ratesTs)}` : '')
+    : 'Sem cotação coletada nesta liga.';
+  if (error) {
+    $('#flip-result').replaceChildren(el('p', { className: 'msg err', textContent: error }));
+  } else if (!result) {
+    $('#flip-result').replaceChildren(el('p', { className: 'dim', textContent: 'Toque num campo e digite os preços de compra e de venda.' }));
+  } else {
+    const cls = result.margin >= 0 ? 'drop' : 'loss';
+    const sign = n => (n > 0 ? '+' : '');
+    $('#flip-result').replaceChildren(
+      el('div', { className: `flip-margin ${cls}`, textContent: `${sign(result.margin)}${fmt(result.margin * 100)}%` }),
+      el('p', {}, [
+        `Lucro por volta (${flip.buyQty} un.): `,
+        el('b', { className: cls, textContent: `${sign(result.profitBuyCurrency)}${fmt(result.profitBuyCurrency)} ${CUR[flip.buyCurrency]}` }),
+        el('span', { className: 'dim', textContent: ` ≈ ${signed(result.profitDiv)}` }),
+      ]),
+    );
+  }
+}
+
+let flipSeq = 0;
+async function updateFlip() {
+  renderFlip();
+  if (!league) return;
+  const side = s => ({ amount: Number(flip[`${s}Amount`]), currency: flip[`${s}Currency`], qty: Number(flip[`${s}Qty`]) });
+  // Each key press asks main; answers can arrive out of order, so only the latest one is shown.
+  const seq = ++flipSeq;
+  const res = await window.poe.flip(game, league, side('buy'), side('sell'));
+  if (seq === flipSeq) renderFlip(res);
+}
+
+for (const f of $$('[data-flip]')) f.onclick = () => { flip.field = f.dataset.flip; renderFlip(); };
+for (const t of $$('[data-flip-cur]')) {
+  for (const b of t.children) b.onclick = () => { flip[t.dataset.flipCur] = b.dataset.v; updateFlip(); };
+}
+$('#flip-reset').onclick = () => { resetFlip(); updateFlip(); };
+
 // ---- Refresh ----
 
 async function refreshPositions() {
@@ -211,12 +281,15 @@ async function refresh() {
     if (!league) return;
     await refreshPositions();
     renderDrops(await window.poe.drops(game, league));
+    await updateFlip(); // rates may have changed
   } catch (e) {
     $('#status').textContent = `Erro: ${e.message}`;
   }
 }
 
 renderForm();
+resetFlip();
+renderFlip();
 renderGames();
 refresh();
 setInterval(refresh, REFRESH_MS);

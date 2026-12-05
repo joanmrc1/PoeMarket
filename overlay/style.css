@@ -109,5 +109,12 @@ label { display: flex; align-items: center; gap: 6px; font-size: 12px; opacity: 
 .msg.err { color: #e07a5f; }
 .total { text-align: right; margin: 8px 4px 0; }
 
+.flip-row { gap: 6px; }
+.flip-side { width: 52px; font-size: 12px; opacity: 0.9; }
+.field.qty { min-width: 44px; }
+.flip-result { text-align: center; min-height: 64px; }
+.flip-result p { margin: 4px 0; }
+.flip-margin { font-size: 28px; }
+
 .titlebar .toggle { -webkit-app-region: no-drag; }
 .titlebar .toggle button { padding: 1px 8px; font-size: 11px; }
