@@ -102,10 +102,16 @@ test/flip.test.js, test/ggg.test.js, test/fixtures/cx-*.json
 
 ## Success Criteria
 
-- [ ] A aba Flip calcula os dois exemplos dos vídeos com as cotações da liga escolhida.
-- [ ] O coletor grava cada hora fechada da GGG dos dois jogos, sem pedir a hora atual.
-- [ ] O backfill preenche os últimos 7 dias.
-- [ ] Os testes passam.
+- [x] A aba Flip calcula os dois exemplos dos vídeos com as cotações da liga escolhida.
+      (05/12, no overlay real: Wisdom 1 ex/90 → 1 ex/63 = +42,9%. O Catalyst 140 ex →
+      6,25 c dá +66,7% porque hoje 1 c = 37 ex, e não 28 como no vídeo.)
+- [x] O coletor grava cada hora fechada da GGG dos dois jogos, sem pedir a hora atual.
+      (05/12 04:10 UTC: hora 03h, 1082 pares PoE2 e 937 PoE1; uma segunda rodada na
+      mesma hora não chamou a GGG.)
+- [x] O backfill preenche os últimos 7 dias.
+      (05/12: 168 horas por jogo, de 28/11 04h a 05/12 03h UTC, sem buracos e sem falhas;
+      184.536 linhas PoE2 e 168.973 PoE1. A hora que já existia foi pulada.)
+- [x] Os testes passam. (05/12: 47/47.)
 
 ## Próximo passo (V2, fora desta SPEC)
 
