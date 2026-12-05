@@ -169,3 +169,11 @@ ciclo é menor que a margem mostrada. É preciso conferir no jogo antes de girar
 - [x] A margem passa a se chamar **"C/ ordens"**, e a aba mostra a faixa típica de cada par de
       conversão (mediana da janela, lowest vs highest da hora). A faixa do c↔div (18%) bate com
       o jogo. Nos pares com exalt ela fica maior, por causa de trocas fora da curva.
+- [x] Teste com ordens no jogo (05/12): 2 Fracturing, 160 c → 17 div → 204 c, **30 min por
+      etapa** (ciclo de 1h30). Confirmou a margem "C/ ordens".
+- [x] **Lucro/h** = margem × giro do ciclo ÷ tempo do ciclo, e a lista passa a ser ordenada por ele.
+      - **Giro:** unidades inteiras que cabem no capital, limitadas a 10% do volume do mercado
+        no ciclo. Os 10% são um chute, a ajustar se ordens grandes não executarem.
+      - **Botões:** capital 5/20/100 div e ciclo 1h/1h30/3h, que ficam salvos.
+      - **Conferência:** com 20 div, a Fracturing dá 2 un. e 2,6 div/h, o mesmo do teste no jogo
+        (+44 c em 1h30 ≈ 2,5 div/h).

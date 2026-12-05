@@ -268,7 +268,13 @@ $('#flip-reset').onclick = () => { resetFlip(); updateFlip(); };
 
 // ---- Candidate markets (GGG hourly digests): buy an item in one currency, sell it in another ----
 
-let marketHours = Number(localStorage.getItem('marketHours') ?? 24);
+// Window, capital and cycle time, picked with the toggles and kept between sessions.
+const marketOpts = {
+  hours: Number(localStorage.getItem('marketHours') ?? 24),
+  capitalDiv: Number(localStorage.getItem('marketCapital') ?? 20),
+  cycleHours: Number(localStorage.getItem('marketCycle') ?? 1.5), // measured in game 05/12
+};
+const MARKET_TOGGLES = { '#markets-hours': ['hours', 'marketHours'], '#markets-capital': ['capitalDiv', 'marketCapital'], '#markets-cycle': ['cycleHours', 'marketCycle'] };
 
 // A price as the game's order screen shows it: "8.5 div", or "1 c por 58" for cheap items.
 // Only from 10 per unit up: rounding "1 por 2.7" to 3 would move the price by 10%.
@@ -292,7 +298,9 @@ const pairKey = (x, y) => [x, y].sort().join('-');
 const pct = x => `${fmt(x * 100)}%`;
 
 function renderMarkets({ lastHour, rates, spreads = {}, list }) {
-  for (const b of $$('#markets-hours button')) b.classList.toggle('active', Number(b.dataset.v) === marketHours);
+  for (const [sel, [key]] of Object.entries(MARKET_TOGGLES)) {
+    for (const b of $$(`${sel} button`)) b.classList.toggle('active', Number(b.dataset.v) === marketOpts[key]);
+  }
   if (!lastHour) {
     $('#markets-status').textContent = 'Sem dados da GGG nesta liga ainda.';
     $('#markets-note').textContent = '';
@@ -311,8 +319,9 @@ function renderMarkets({ lastHour, rates, spreads = {}, list }) {
     $('#markets').replaceChildren(el('p', { className: 'empty', textContent: 'Nenhum mercado com margem recorrente.' }));
     return;
   }
-  $('#markets').replaceChildren(table(['Item', 'Compra', 'Vende', 'C/ ordens', 'Vol./dia'], list.map(m => ({
+  $('#markets').replaceChildren(table(['Item', 'Compra', 'Vende', 'C/ ordens', 'Lucro/h'], list.map(m => ({
     title: `Margem ≥5% em ${m.hitHours} de ${m.hours} horas com troca nas duas moedas (de ${m.of})`
+      + ` · volume ${fmt(m.volDiv / m.of * 24)} div/dia · por ciclo: ${m.units} un. = ${fmt(m.turnoverDiv)} div`
       + (spreads[pairKey(m.buy, m.sell)] != null ? ` · converter ${CUR[m.sell]}→${CUR[m.buy]} pelo livro custa até ${pct(spreads[pairKey(m.buy, m.sell)])}` : '')
       + ' · clique para abrir no Flip',
     onclick: () => flipFrom(m),
@@ -321,17 +330,19 @@ function renderMarkets({ lastHour, rates, spreads = {}, list }) {
       [priceText(m.buyPrice, m.buy), 'num'],
       [priceText(m.sellPrice, m.sell), 'num'],
       [`+${fmt(m.margin * 100)}%`, 'num drop'],
-      [`${fmt(m.volDiv / m.of * 24)} div`, 'num dim'],
+      [price(m.profitHourDiv), 'num'],
     ],
   }))));
 }
 
-for (const b of $$('#markets-hours button')) {
-  b.onclick = () => { marketHours = Number(b.dataset.v); localStorage.setItem('marketHours', marketHours); refreshMarkets(); };
+for (const [sel, [key, storeKey]] of Object.entries(MARKET_TOGGLES)) {
+  for (const b of $$(`${sel} button`)) {
+    b.onclick = () => { marketOpts[key] = Number(b.dataset.v); localStorage.setItem(storeKey, b.dataset.v); refreshMarkets(); };
+  }
 }
 
 async function refreshMarkets() {
-  if (league) renderMarkets(await window.poe.markets(game, league, marketHours));
+  if (league) renderMarkets(await window.poe.markets(game, league, marketOpts));
 }
 
 // ---- Refresh ----

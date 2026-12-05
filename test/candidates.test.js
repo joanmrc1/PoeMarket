@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { candidates, hourRates, baseSpreads, BASES } from '../src/candidates.js';
+import { candidates, hourRates, baseSpreads, byProfitPerHour, BASES } from '../src/candidates.js';
 
 const C = BASES.chaos, EX = BASES.exalted, DIV = BASES.divine;
 const FRAC = 'Currency/CurrencyFractureRare';
@@ -63,4 +63,27 @@ test('base spreads: lowest vs highest ratio of each base pair, median over the h
 test('the median ignores a single crazy hour', () => {
   const rows = [...hour(0, { chaos: 2 }), ...[1, 2, 3].flatMap(h => hour(h))];
   assert.equal(candidates(rows)[0].buyPrice, 80);
+});
+
+test('profit per hour: capital limits small players, market volume limits big ones', () => {
+  // 30% margin, 1 div per unit; the thinner side trades 100 div/h, so 10% of it = 10 div/h.
+  const m = { margin: 0.3, volDiv: 2400, of: 24, unitDiv: 1 };
+  const [small] = byProfitPerHour([m], { capitalDiv: 5, cycleHours: 1.5 });
+  assert.equal(small.turnoverDiv, 5);
+  assert.ok(Math.abs(small.profitHourDiv - 0.3 * 5 / 1.5) < 1e-9); // 1 div/h
+  const [big] = byProfitPerHour([m], { capitalDiv: 100, cycleHours: 1.5 });
+  assert.equal(big.units, 15); // 10% of 100 div/h over 1.5 h
+});
+
+test('profit per hour counts whole units only: 5 div cannot flip a 25 div item', () => {
+  const m = { margin: 0.3, volDiv: 24000, of: 24 };
+  assert.equal(byProfitPerHour([{ ...m, unitDiv: 25 }], { capitalDiv: 5, cycleHours: 1.5 }).length, 0);
+  const [r] = byProfitPerHour([{ ...m, unitDiv: 8 }], { capitalDiv: 20, cycleHours: 1.5 });
+  assert.deepEqual([r.units, r.turnoverDiv], [2, 16]);
+});
+
+test('profit per hour ranks a deep market above a thin one with a bigger margin', () => {
+  const deep = { item: 'deep', margin: 0.2, volDiv: 24000, of: 24, unitDiv: 1 };
+  const thin = { item: 'thin', margin: 0.8, volDiv: 240, of: 24, unitDiv: 1 }; // room for 1 unit per cycle
+  assert.deepEqual(byProfitPerHour([thin, deep], { capitalDiv: 20, cycleHours: 1.5 }).map(m => m.item), ['deep', 'thin']);
 });

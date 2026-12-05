@@ -9,7 +9,7 @@ import { positions, recordTrade } from '../src/trades.js';
 import { logTag } from '../src/collector.js';
 import { detectGame } from '../src/games.js';
 import { perDivine, flipResult } from '../src/flip.js';
-import { candidates, hourRates, baseSpreads } from '../src/candidates.js';
+import { candidates, hourRates, baseSpreads, byProfitPerHour } from '../src/candidates.js';
 import { namesOf, fallbackName } from '../src/names.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -38,7 +38,7 @@ ipcMain.handle('flip', (_e, { game, league, buy, sell }) => {
 });
 
 // Candidate markets from the GGG hourly digests of the last `hours` hours.
-ipcMain.handle('markets', (_e, { game, league, hours }) => {
+ipcMain.handle('markets', (_e, { game, league, hours, capitalDiv, cycleHours }) => {
   const lastHour = db.prepare('SELECT MAX(hour_ts) AS h FROM cx_markets WHERE game = ? AND league = ?').get(game, league).h;
   if (!lastHour) return { lastHour: null, list: [] };
   const since = new Date(Date.parse(lastHour) - (hours - 1) * 3600_000).toISOString();
@@ -48,7 +48,9 @@ ipcMain.handle('markets', (_e, { game, league, hours }) => {
     lastHour,
     rates: hourRates(rows.filter(r => r.hour_ts === lastHour)),
     spreads: baseSpreads(rows),
-    list: candidates(rows).map(c => ({ ...c, name: names.get(c.item) ?? fallbackName(c.item) })),
+    list: byProfitPerHour(candidates(rows, { limit: Infinity }), { capitalDiv, cycleHours })
+      .slice(0, 20)
+      .map(c => ({ ...c, name: names.get(c.item) ?? fallbackName(c.item) })),
   };
 });
 
