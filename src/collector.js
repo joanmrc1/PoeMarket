@@ -1,6 +1,8 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { fetchOverview, fetchLeagues } from './ninja.js';
 import { openDb, lastPrices, insertPrices, firstSeen, GAMES } from './db.js';
+import { isSeasonLeague } from './games.js';
+import { collectCxHour } from './ggg.js';
 
 export const CONFIG = {
   intervalMs: 5 * 60 * 1000,
@@ -17,7 +19,7 @@ export const CONFIG = {
 // Every softcore trade league except the permanent one. All are collected, so a new
 // season is captured from its first minute instead of waiting to win on volume.
 export function seasonLeagues(leagues) {
-  return leagues.map(l => l.id).filter(id => !/^(Standard|Hardcore)$|^(HC|Hardcore) |SSF|Ruthless/i.test(id));
+  return leagues.map(l => l.id).filter(isSeasonLeague);
 }
 
 // Day 1 is the first day the league was collected (poe.ninja gives no start date).
@@ -96,6 +98,21 @@ const knownLeagues = Object.fromEntries(GAMES.map(g => [g, []])); // reused when
 // Log tag read by the overlay to show the last run: "[poe2:Forbidden Rites]".
 export const logTag = (game, league) => `[${game}:${league}]`;
 
+// GGG hourly digest: at most one closed hour per game per cycle. After an error, wait
+// 30 min: GGG may restrict clients that keep getting 4xx.
+const CX_RETRY_MS = 30 * 60 * 1000;
+const cxRetryAt = {};
+async function cxStep(db, game) {
+  if (Date.now() < (cxRetryAt[game] ?? 0)) return;
+  try {
+    const r = await collectCxHour({ db, game });
+    if (!r.skipped) log(`CX [${game}] hour=${new Date(r.id * 1000).toISOString().slice(0, 13)}h saved=${r.saved}`);
+  } catch (e) {
+    cxRetryAt[game] = Date.now() + CX_RETRY_MS;
+    log(`ERROR CX [${game}] ${e.message} (retry in 30 min)`);
+  }
+}
+
 async function cycle(db) {
   let ok = true;
   for (const game of GAMES) {
@@ -107,6 +124,7 @@ async function cycle(db) {
       log(`ERROR leagues ${game}: ${e.message}${knownLeagues[game].length ? ' (using last known list)' : ''}`);
       ok = false;
     }
+    await cxStep(db, game);
     for (const league of knownLeagues[game]) {
       const tag = logTag(game, league);
       try {

@@ -48,6 +48,18 @@ export function openDb(file = 'data/poemarket.db') {
     DROP INDEX IF EXISTS trades_item;
     CREATE INDEX IF NOT EXISTS prices_game_item_ts ON prices (game, league, item_id, ts);
     CREATE INDEX IF NOT EXISTS trades_game_item ON trades (game, league, item_id, ts);
+
+    -- GGG Currency Exchange hourly digests (src/ggg.js). Ids lose the "Metadata/Items/" prefix.
+    -- Ratios: lo_a:lo_b = lowest ratio of the hour (a of A for b of B); same for hi_*.
+    CREATE TABLE IF NOT EXISTS cx_markets (
+      game TEXT NOT NULL, hour_ts TEXT NOT NULL, league TEXT NOT NULL,
+      item_a TEXT NOT NULL, item_b TEXT NOT NULL,
+      vol_a INTEGER, vol_b INTEGER, lo_a INTEGER, lo_b INTEGER, hi_a INTEGER, hi_b INTEGER,
+      lo_stock_a INTEGER, lo_stock_b INTEGER, hi_stock_a INTEGER, hi_stock_b INTEGER,
+      PRIMARY KEY (game, hour_ts, league, item_a, item_b)
+    );
+    -- Next hour (unix) to ask the GGG API, per game.
+    CREATE TABLE IF NOT EXISTS cx_cursor (game TEXT PRIMARY KEY, next_id INTEGER NOT NULL);
   `);
   return db;
 }
