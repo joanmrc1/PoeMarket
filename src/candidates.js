@@ -30,6 +30,22 @@ export function hourRates(rows) {
   return rates;
 }
 
+// How far apart the hour's lowest and highest ratios are in each base pair ("chaos-divine": 0.18).
+// The averages used for the margin sit inside this range; taking the order book pays it on every
+// conversion (checked in game 05/12: 10.59 c per div in the book vs 12.5 average).
+export function baseSpreads(rows) {
+  const perPair = new Map();
+  for (const r of rows) {
+    const a = BASE_OF.get(r.item_a), b = BASE_OF.get(r.item_b);
+    if (!a || !b || !(r.lo_a > 0 && r.lo_b > 0 && r.hi_a > 0 && r.hi_b > 0)) continue;
+    const lo = r.lo_b / r.lo_a, hi = r.hi_b / r.hi_a;
+    const key = [a, b].sort().join('-');
+    if (!perPair.has(key)) perPair.set(key, []);
+    perPair.get(key).push(Math.max(lo, hi) / Math.min(lo, hi) - 1);
+  }
+  return Object.fromEntries([...perPair].map(([k, xs]) => [k, median(xs)]));
+}
+
 // rows: cx_markets rows of one game and league. Returns directed opportunities
 // (buy the item in one base, sell it in another), best first.
 // Filters: the gap must show in at least a quarter of the hours (recurring, not a one-off), and

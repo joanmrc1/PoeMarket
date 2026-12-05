@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { candidates, hourRates, BASES } from '../src/candidates.js';
+import { candidates, hourRates, baseSpreads, BASES } from '../src/candidates.js';
 
 const C = BASES.chaos, EX = BASES.exalted, DIV = BASES.divine;
 const FRAC = 'Currency/CurrencyFractureRare';
@@ -51,6 +51,13 @@ test('margins under the minimum and items traded in one currency only are not li
   assert.equal(candidates(small).length, 0);
   const oneSided = [0, 1, 2].flatMap(h => hour(h).filter(r => r.item_a !== C || r.item_b !== FRAC));
   assert.equal(candidates(oneSided).length, 0);
+});
+
+test('base spreads: lowest vs highest ratio of each base pair, median over the hours', () => {
+  const pair = (h, lo, hi) => ({ ...row(h, C, DIV, 1, 1), lo_a: lo, lo_b: 1, hi_a: hi, hi_b: 1 });
+  const s = baseSpreads([pair(0, 11, 13), pair(1, 10, 12), pair(2, 12, 12), { ...pair(3, 1, 1), item_a: FRAC }]);
+  assert.deepEqual(Object.keys(s), ['chaos-divine']);
+  assert.ok(Math.abs(s['chaos-divine'] - (13 / 11 - 1)) < 1e-9); // median of 18.2%, 20%, 0%
 });
 
 test('the median ignores a single crazy hour', () => {

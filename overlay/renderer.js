@@ -288,21 +288,33 @@ function flipFrom(m) {
   updateFlip();
 }
 
-function renderMarkets({ lastHour, rates, list }) {
+const pairKey = (x, y) => [x, y].sort().join('-');
+const pct = x => `${fmt(x * 100)}%`;
+
+function renderMarkets({ lastHour, rates, spreads = {}, list }) {
   for (const b of $$('#markets-hours button')) b.classList.toggle('active', Number(b.dataset.v) === marketHours);
   if (!lastHour) {
     $('#markets-status').textContent = 'Sem dados da GGG nesta liga ainda.';
+    $('#markets-note').textContent = '';
     $('#markets').replaceChildren();
     return;
   }
   const r = [rates.exalted && `${fmt(rates.exalted)} ex`, rates.chaos && `${fmt(rates.chaos)} c`].filter(Boolean).join(' = ');
   $('#markets-status').textContent = `Trocas até ${hhmm(Date.parse(lastHour) + 3600_000)} · 1 div = ${r || '?'} · medianas por hora`;
+  // The margin assumes your orders fill at the hour's average price. Taking the book instead
+  // pays each pair's spread (in game 05/12: Fracturing +28% with orders, -11% taking the book).
+  const conv = Object.entries(spreads).map(([k, s]) => `${k.split('-').map(c => CUR[c]).join('↔')} ${pct(s)}`).join(' · ');
+  $('#markets-note').textContent = 'Margem com ordens: vale se suas ordens executarem no preço médio. '
+    + 'Pegando o que está no livro, cada conversão custa parte da faixa da hora'
+    + (conv ? `: ${conv}` : '') + '.';
   if (!list.length) {
     $('#markets').replaceChildren(el('p', { className: 'empty', textContent: 'Nenhum mercado com margem recorrente.' }));
     return;
   }
-  $('#markets').replaceChildren(table(['Item', 'Compra', 'Vende', 'Margem', 'Vol./dia'], list.map(m => ({
-    title: `Margem ≥5% em ${m.hitHours} de ${m.hours} horas com troca nas duas moedas (de ${m.of}) · clique para abrir no Flip`,
+  $('#markets').replaceChildren(table(['Item', 'Compra', 'Vende', 'C/ ordens', 'Vol./dia'], list.map(m => ({
+    title: `Margem ≥5% em ${m.hitHours} de ${m.hours} horas com troca nas duas moedas (de ${m.of})`
+      + (spreads[pairKey(m.buy, m.sell)] != null ? ` · converter ${CUR[m.sell]}→${CUR[m.buy]} pelo livro custa até ${pct(spreads[pairKey(m.buy, m.sell)])}` : '')
+      + ' · clique para abrir no Flip',
     onclick: () => flipFrom(m),
     cells: [
       [m.name, 'name'],

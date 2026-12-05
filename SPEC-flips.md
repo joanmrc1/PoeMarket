@@ -161,4 +161,11 @@ ciclo é menor que a margem mostrada. É preciso conferir no jogo antes de girar
 - [x] Tocar numa linha abre o par na calculadora. (Fracturing: +35,7% com a cotação de agora.)
 - [x] O coletor busca nomes só quando falta algum.
 - [x] Os testes passam. (05/12: 56/56.)
-- [ ] Conferir no jogo um candidato do topo (preço no livro, conversão de volta).
+- [x] Conferir no jogo um candidato do topo (preço no livro, conversão de volta).
+      (05/12, Fracturing Orb, preços pegos no livro: 89 c a compra, 7,5 div a venda, 10,59 c/div
+      a conversão. O ciclo dá **−10,8%**; a aba mostrava +28% pela média das trocas.
+      Conclusão: a margem só vale **com ordens** que executam perto do preço médio. Pegar o
+      livro paga a faixa de cada conversão (c↔div ~18%).)
+- [x] A margem passa a se chamar **"C/ ordens"**, e a aba mostra a faixa típica de cada par de
+      conversão (mediana da janela, lowest vs highest da hora). A faixa do c↔div (18%) bate com
+      o jogo. Nos pares com exalt ela fica maior, por causa de trocas fora da curva.

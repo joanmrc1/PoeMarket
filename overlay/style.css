@@ -117,6 +117,7 @@ label { display: flex; align-items: center; gap: 6px; font-size: 12px; opacity: 
 .flip-margin { font-size: 28px; }
 
 .small { font-size: 11px; }
+.status.note { color: #e0b15f; opacity: 0.9; margin-top: -4px; }
 
 .titlebar .toggle { -webkit-app-region: no-drag; }
 .titlebar .toggle button { padding: 1px 8px; font-size: 11px; }

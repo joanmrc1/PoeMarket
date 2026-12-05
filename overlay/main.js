@@ -9,7 +9,7 @@ import { positions, recordTrade } from '../src/trades.js';
 import { logTag } from '../src/collector.js';
 import { detectGame } from '../src/games.js';
 import { perDivine, flipResult } from '../src/flip.js';
-import { candidates, hourRates } from '../src/candidates.js';
+import { candidates, hourRates, baseSpreads } from '../src/candidates.js';
 import { namesOf, fallbackName } from '../src/names.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -47,6 +47,7 @@ ipcMain.handle('markets', (_e, { game, league, hours }) => {
   return {
     lastHour,
     rates: hourRates(rows.filter(r => r.hour_ts === lastHour)),
+    spreads: baseSpreads(rows),
     list: candidates(rows).map(c => ({ ...c, name: names.get(c.item) ?? fallbackName(c.item) })),
   };
 });
