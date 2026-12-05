@@ -106,16 +106,22 @@ export async function fetchLeagues() {
 
 ## Success Criteria
 
-- [ ] `npm run collect-once` grava as moedas da liga atual no SQLite.
+- [x] `npm run collect-once` grava as moedas da liga atual no SQLite. (05/12: roda
+      sem erro nas 3 ligas; o loop usa a mesma função e já gravou ≈113 mil linhas.)
 - [x] Rodando 24h seguidas sem cair, com leituras em todos os ciclos ou erros
       registrados no log. (01/12 23:13 → 05/12 03:11 UTC, maior buraco entre ciclos
       de 7 min; os 3 timeouts foram registrados e o loop seguiu.)
-- [ ] Numa segunda leitura sem mudança de preço, nenhuma linha nova é gravada.
-- [ ] Depois de reiniciar o PC, o coletor volta sozinho sem ação manual.
+- [x] Numa segunda leitura sem mudança de preço, nenhuma linha nova é gravada.
+      (05/12: dois `collect-once` seguidos, `saved=0` nas 3 ligas; ≈85% dos ciclos
+      do log também gravam 0; testes em `collector.test.js` e `poe1.test.js`.)
+- [x] Depois de reiniciar o PC, o coletor volta sozinho sem ação manual. (Reinício
+      testado em 02/12, START às 03:45 UTC no log; a tarefa "PoeMarket Collector"
+      continua registrada com gatilho no boot.)
 - [x] Desligando a internet por 10 min, o coletor sobrevive e volta a gravar. (teste com o Wi-Fi desligado dispensado pelo usuário em 05/12; no log, 3 timeouts reais em 02–03/12 foram registrados e o ciclo seguinte gravou normal)
-- [ ] `npm run drops` lista as quedas ≥20% (ou informa que não há nenhuma).
+- [x] `npm run drops` lista as quedas ≥20% (ou informa que não há nenhuma).
+      (05/12: 29 em Forbidden Rites, 18 em Runes of Aldur e 44 ≥10% em Covens.)
 - [x] Medida e anotada a frequência real de atualização do poe.ninja (ver abaixo).
-- [ ] Testes unitários passando com `npm test`.
+- [x] Testes unitários passando com `npm test`. (05/12: 30/30.)
 
 ## Frequência real do poe.ninja (medida em 05/12/2026)
 

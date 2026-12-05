@@ -42,18 +42,18 @@ T1 API poe.ninja (fixture real)
 - [x] `npm test` passa; `npm run collect-once` grava dados reais
 
 ### Fase 2: Rodar sem parar (02–04/12)
-- [ ] T3: Loop contínuo, tolerante a falhas, com log
+- [x] T3: Loop contínuo, tolerante a falhas, com log
 - [x] T4: Dia da season e troca automática de liga
 
 ### Checkpoint B: começa a coleta real na season atual
-- [ ] Coletor rodando 24h; frequência de atualização medida e anotada
+- [x] Coletor rodando 24h; frequência de atualização medida e anotada
 
 ### Fase 3: Uso e robustez (04–08/12)
 - [x] T5: Comando `npm run drops`
-- [ ] T6: Início automático com o Windows
+- [x] T6: Início automático com o Windows
 
 ### Checkpoint final (até 10/12)
-- [ ] Todos os Success Criteria da SPEC atendidos
+- [x] Todos os Success Criteria da SPEC atendidos
 - [x] Teste de reinício do PC e de queda de internet feitos (queda de internet: dispensado pelo usuário, ver todo.md T3)
 
 ## Risks and Mitigations

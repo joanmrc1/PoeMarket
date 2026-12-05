@@ -39,9 +39,9 @@ coleta única que grava cada moeda **só se mudou** desde a última leitura.
 **Tamanho:** M
 
 ## Checkpoint A
-- [ ] `npm test` passa
-- [ ] Dados reais no banco
-- [ ] Revisar com o usuário antes de seguir
+- [x] `npm test` passa
+- [x] Dados reais no banco
+- [x] Revisar com o usuário antes de seguir
 
 ## Task 3: Loop contínuo, tolerante a falhas, com log
 
@@ -117,5 +117,5 @@ Windows para rodar `npm start` no logon e reiniciar se o processo cair.
 **Tamanho:** S
 
 ## Checkpoint final (até 10/12)
-- [ ] Todos os Success Criteria da SPEC atendidos
+- [x] Todos os Success Criteria da SPEC atendidos
 - [ ] Coletor pronto para a nova liga no dia 11/12
