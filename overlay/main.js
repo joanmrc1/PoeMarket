@@ -1,15 +1,18 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, screen } from 'electron';
+import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, screen } from 'electron';
+import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { closeSync, openSync, readSync, statSync } from 'node:fs';
+import { promisify } from 'node:util';
+import { closeSync, openSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { openDb, lastPrices } from '../src/db.js';
 import { leagues, currentDrops } from '../src/drops.js';
 import { logTag } from '../src/collector.js';
 import { detectGame } from '../src/games.js';
 import { perDivine, flipResult } from '../src/flip.js';
-import { candidates, hourRates, baseSpreads, byProfitPerHour } from '../src/candidates.js';
+import { candidates, hourRates, baseSpreads, byProfitPerHour, pairMedian, withBook } from '../src/candidates.js';
 import { namesOf, fallbackName } from '../src/names.js';
+import { locatePanel, parseBook, resolveName, quoteOf } from '../src/book.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const db = openDb(process.env.POEMARKET_DB ?? path.join(here, '..', 'data', 'poemarket.db'));
@@ -27,23 +30,106 @@ ipcMain.handle('flip', (_e, { game, league, buy, sell }) => {
   }
 });
 
+// The game and league the page shows; a book read with F2 is saved under them.
+let context = null;
+
+// Book reads younger than this re-price the markets they touch.
+const BOOK_FRESH_MS = 60 * 60_000;
+function recentReads(game, league) {
+  const since = new Date(Date.now() - BOOK_FRESH_MS).toISOString();
+  return db.prepare('SELECT * FROM book_reads WHERE game = ? AND league = ? AND ts >= ? ORDER BY ts DESC').all(game, league, since)
+    .map(r => ({ ...JSON.parse(r.book), want: r.want, have: r.have, ts: r.ts }));
+}
+
 // Candidate markets from the GGG hourly digests of the last `hours` hours.
 ipcMain.handle('markets', (_e, { game, league, hours, capitalDiv, cycleHours, returnBy, qty }) => {
+  context = { game, league };
   const lastHour = db.prepare('SELECT MAX(hour_ts) AS h FROM cx_markets WHERE game = ? AND league = ?').get(game, league).h;
   if (!lastHour) return { lastHour: null, list: [] };
   const since = new Date(Date.parse(lastHour) - (hours - 1) * 3600_000).toISOString();
   const rows = db.prepare('SELECT * FROM cx_markets WHERE game = ? AND league = ? AND hour_ts >= ?').all(game, league, since);
   const names = namesOf(db, game);
   const spreads = baseSpreads(rows);
-  return {
-    lastHour,
-    rates: hourRates(rows.filter(r => r.hour_ts === lastHour)),
-    spreads,
-    list: byProfitPerHour(candidates(rows, { limit: Infinity }), { capitalDiv, cycleHours, returnBy, spreads, qty })
-      .slice(0, 20)
-      .map(c => ({ ...c, name: names.get(c.item) ?? fallbackName(c.item) })),
+  const rates = hourRates(rows.filter(r => r.hour_ts === lastHour));
+  // The newest read of a pair, in either direction, wins.
+  const reads = recentReads(game, league);
+  const quote = (item, cur) => {
+    for (const r of reads) { const q = quoteOf(r, item, cur); if (q) return { ...q, ts: r.ts }; }
+    return null;
   };
+  const ranked = byProfitPerHour(withBook(candidates(rows, { limit: Infinity }), quote, rates), { capitalDiv, cycleHours, returnBy, spreads, qty });
+  // Top 20, plus any market with a fresh read even if it sank below them.
+  const list = [...ranked.slice(0, 20), ...ranked.slice(20).filter(m => m.live)];
+  return { lastHour, rates, spreads, list: list.map(c => ({ ...c, name: names.get(c.item) ?? fallbackName(c.item) })) };
 });
+
+// ---- Order book from the screen (F2) ----
+
+const run = promisify(execFile);
+const OCR = path.join(here, '..', 'src', 'ocr.ps1');
+async function ocr(file, passes) {
+  const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', OCR, '-Path', file];
+  if (passes) args.push('-Passes', passes.map(p => p.join(',')).join(';'));
+  const { stdout } = await run('powershell.exe', args, { windowsHide: true, timeout: 30_000, maxBuffer: 16 << 20 });
+  return JSON.parse(stdout.replace(/^﻿/, ''));
+}
+
+// The whole primary screen at its real resolution, as a PNG file. The overlay itself is left out
+// of captures (setContentProtection), so it can never cover the panel.
+async function captureScreen() {
+  if (process.env.POEMARKET_SCREEN) return process.env.POEMARKET_SCREEN; // a saved screenshot, for testing
+  const d = screen.getPrimaryDisplay();
+  const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+  const src = sources.find(s => s.display_id === String(d.id)) ?? sources[0];
+  if (!src) throw new Error('Não consegui capturar a tela.');
+  const file = path.join(os.tmpdir(), 'poemarket-book.png');
+  writeFileSync(file, src.thumbnail.toPNG());
+  return file;
+}
+
+// Names of the items traded in this game, to recognise what the OCR read.
+const tradedNames = {};
+function namesFor(game) {
+  if (!tradedNames[game]) {
+    const all = namesOf(db, game);
+    const ids = db.prepare('SELECT DISTINCT item_a AS id FROM cx_markets WHERE game = ? UNION SELECT DISTINCT item_b FROM cx_markets WHERE game = ?').all(game, game);
+    tradedNames[game] = new Map(ids.map(({ id }) => [id, all.get(id) ?? fallbackName(id)]));
+  }
+  return tradedNames[game];
+}
+
+let reading = false;
+async function readBook() {
+  if (reading || !context) return;
+  reading = true;
+  const t0 = Date.now();
+  const send = msg => { win.webContents.send('book', msg); win.showInactive(); };
+  send({ reading: true });
+  try {
+    const { game, league } = context;
+    const file = await captureScreen();
+    const where = locatePanel((await ocr(file)).passes[0].words);
+    if (!where) throw new Error('Não achei o livro na tela. Abra o Currency Exchange com a lista de ordens (Available / Competing Trades) aparecendo.');
+    const book = parseBook((await ocr(file, where.passes)).passes);
+    const names = namesFor(game);
+    const want = resolveName(book.wantName, names), have = resolveName(book.haveName, names);
+    if (!want || !have) throw new Error(`Não reconheci os itens ("${book.wantName ?? '?'}" / "${book.haveName ?? '?'}").`);
+    const ts = new Date().toISOString();
+    const { wantName, haveName, ...rest } = book;
+    db.prepare('INSERT INTO book_reads (game, league, ts, want, have, book) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(game, league, ts, want, have, JSON.stringify(rest));
+    // GGG median of the last 24h for the same pair, to compare.
+    const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+    const rows = db.prepare('SELECT * FROM cx_markets WHERE game = ? AND league = ? AND hour_ts >= ? AND ((item_a = ? AND item_b = ?) OR (item_a = ? AND item_b = ?))')
+      .all(game, league, since, want, have, have, want);
+    send({ ts, ms: Date.now() - t0, want, have, wantName: names.get(want), haveName: names.get(have), ggg: pairMedian(rows, want, have), ...rest });
+  } catch (e) {
+    send({ error: e.message, ms: Date.now() - t0 });
+  } finally {
+    reading = false;
+  }
+}
 
 // Asks Windows which game is running (by executable folder) and tells the page. Null when none is.
 function detectRunningGame() {
@@ -70,6 +156,7 @@ function lastRun(game, league) {
   }
 }
 const HOTKEY = 'CommandOrControl+Shift+M';
+const BOOK_KEYS = ['F2', 'Alt+F2'];
 const WIDTH = 460;
 
 let win;
@@ -93,6 +180,7 @@ function createWindow() {
   // 'screen-saver' sits above borderless-fullscreen game windows.
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true);
+  win.setContentProtection(true); // left out of screen captures, so F2 reads the game, not the overlay
   win.loadFile(path.join(here, 'index.html'));
 }
 
@@ -116,6 +204,10 @@ if (!app.requestSingleInstanceLock()) {
       console.error(`Atalho ${HOTKEY} indisponível (outro programa já o usa).`);
     } else {
       console.log(`Overlay pronto. ${HOTKEY} mostra/esconde.`);
+    }
+    // F2 reads the order book on screen. Alt+F2 too: the book may be showing because Alt is held.
+    for (const key of BOOK_KEYS) {
+      if (!globalShortcut.register(key, readBook)) console.error(`Atalho ${key} indisponível (outro programa já o usa).`);
     }
   });
   app.on('will-quit', () => globalShortcut.unregisterAll());

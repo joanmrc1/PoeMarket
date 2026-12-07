@@ -52,7 +52,8 @@ export function byProfitPerHour(list, { capitalDiv, cycleHours, returnBy = 'orde
       // By the book every margin (median, worst quarter, last hour) loses the spread; orderMargin keeps the original.
       const spread = spreads[[m.buy, m.sell].sort().join('-')];
       const adj = x => (!book || x == null ? x : spread == null ? NaN : (1 + x) / (1 + spread) - 1);
-      const margin = adj(m.margin);
+      // A market re-priced from books read on screen (withBook) uses that margin instead.
+      const margin = !m.live ? adj(m.margin) : !book ? m.live.order : m.live.book ?? adj(m.live.order);
       const marketDiv = MAX_SHARE * (m.volDiv / m.of) * hours;
       const units = Math.floor(Math.min(capitalDiv, marketDiv) / m.unitDiv);
       const turnoverDiv = units * m.unitDiv;
@@ -72,8 +73,48 @@ export function byProfitPerHour(list, { capitalDiv, cycleHours, returnBy = 'orde
       }
       return out;
     })
-    .filter(m => m.units > 0 && m.margin > 0)
+    // A market with a fresh book read stays even when it no longer pays: that is the news.
+    .filter(m => m.units > 0 && (m.margin > 0 || m.live))
     .sort((a, b) => b.profitHourDiv - a.profitHourDiv);
+}
+
+// Median price of `want` in `have` units (have per want), from the hour averages in rows.
+export function pairMedian(rows, want, have) {
+  const ps = [];
+  for (const r of rows) {
+    if (!(r.vol_a > 0 && r.vol_b > 0)) continue;
+    if (r.item_a === want && r.item_b === have) ps.push(r.vol_b / r.vol_a);
+    else if (r.item_a === have && r.item_b === want) ps.push(r.vol_a / r.vol_b);
+  }
+  return ps.length ? median(ps) : null;
+}
+
+// Re-prices markets with order books read on screen (F2, src/book.js).
+// quote(itemId, currencyId) -> { bid, ask, ts } or null, with GGG ids; rates: base units per divine (hourRates).
+// With orders, each step joins the best order on its side of the book:
+//   buy the item with B at the best bid · sell it for S at the best ask · turn S back into B at the
+//   best ask of S in B. Converting by the book takes the best bid of S in B instead.
+// A step without a read keeps the GGG median (the conversion: the hour's average rate).
+export function withBook(list, quote, rates) {
+  return list.map(m => {
+    const B = BASES[m.buy], S = BASES[m.sell];
+    const q1 = quote(m.item, B), q2 = quote(m.item, S), q3 = quote(S, B);
+    const legs = { buy: q1?.bid ?? null, sell: q2?.ask ?? null, convOrder: q3?.ask ?? null, convBook: q3?.bid ?? null };
+    // Only a read of the item's own book re-prices it. A conversion read alone would swap the
+    // median of hourly margins for a ratio of medians from different hours, moving every market.
+    if (legs.buy == null && legs.sell == null) return m;
+    const buy = legs.buy ?? m.buyPrice, sell = legs.sell ?? m.sellPrice;
+    const conv = legs.convOrder ?? rates[m.buy] / rates[m.sell];
+    const ts = [q1, q2, q3].filter(Boolean).map(q => q.ts).sort()[0];
+    return {
+      ...m,
+      live: {
+        order: (sell * conv) / buy - 1,
+        book: legs.convBook != null ? (sell * legs.convBook) / buy - 1 : null, // null: GGG spread applies
+        legs, buy, sell, conv, ts,
+      },
+    };
+  });
 }
 
 // How far apart the hour's lowest and highest ratios are in each base pair ("chaos-divine": 0.18).

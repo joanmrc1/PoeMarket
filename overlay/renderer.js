@@ -121,6 +121,49 @@ for (const key of $$('.keypad button:not([id])')) {
   };
 }
 
+// ---- Order book read from the screen (F2, src/book.js) ----
+
+// Ratios as the game writes them: "1 : 11.67", "11 : 1". Two decimals, like the panel.
+const num2 = n => String(+n.toFixed(2));
+const ratioStr = r => (r ? `${num2(r.want)} : ${num2(r.have)}` : '?');
+const stockStr = s => (s == null ? '?' : s.toLocaleString('pt-BR'));
+
+function renderBook(msg) {
+  const box = $('#book');
+  if (msg.reading) return box.replaceChildren(el('p', { className: 'dim', textContent: 'Lendo o livro…' }));
+  if (msg.error) return box.replaceChildren(el('p', { className: 'msg err', textContent: msg.error }));
+  const ask = msg.available.find(r => r.price != null), bid = msg.competing.find(r => r.price != null);
+  // A price in the panel's own orientation ("1 : x" or "x : 1").
+  const wantIsOne = (ask ?? bid)?.ratio?.want === 1;
+  const asRatio = p => (wantIsOne ? `1 : ${num2(p)}` : `${num2(1 / p)} : 1`);
+  const lines = [
+    ask && `Comprar já (livro): ${ratioStr(ask.ratio)} · ${stockStr(ask.stock)} ${msg.wantName} disponíveis`,
+    bid && `Topo das ordens: ${ratioStr(bid.ratio)} · ${stockStr(bid.stock)} ${msg.haveName} na fila`,
+    ask && bid && `Spread agora: ${pct(ask.price / bid.price - 1)}`,
+    msg.ggg && ask && `Mediana GGG 24h: ${asRatio(msg.ggg)} · comprar já sai ${signedPct(ask.price / msg.ggg - 1)} vs a mediana`,
+  ].filter(Boolean);
+  const rows = Math.max(msg.available.length, msg.competing.length);
+  const cell = r => (r ? [ratioStr(r.ratio) + (r.rest ? ' +' : ''), stockStr(r.stock)] : ['', '']);
+  box.replaceChildren(
+    el('p', { className: 'book-title' }, [
+      el('b', { textContent: `${msg.wantName} ← ${msg.haveName}` }),
+      el('span', { className: 'dim small', textContent: ` · lido ${hhmm(msg.ts)} (${(msg.ms / 1000).toFixed(1)} s)` }),
+    ]),
+    ...lines.map(t => el('p', { className: 'small', textContent: t })),
+    table(['Disponível', 'Estoque', 'Concorrente', 'Estoque'], Array.from({ length: rows }, (_, i) => ({
+      cells: [...cell(msg.available[i]), ...cell(msg.competing[i])].map((t, j) => [t, j % 2 ? 'num dim' : 'num']),
+    }))),
+    el('p', { className: 'dim small', textContent: '"?" = não deu para ler com certeza · "+" = soma do resto do livro · a aba Mercados usa esta leitura por 1h'
+      + (msg.issues.length ? ` · ${msg.issues.join(' · ')}` : '') }),
+  );
+}
+
+window.poe.onBook(msg => {
+  showTab('flip');
+  renderBook(msg);
+  if (!msg.reading && !msg.error) refreshMarkets();
+});
+
 // ---- Flip calculator: buy in one currency, sell in the same or another ----
 
 const CUR = { chaos: 'c', exalted: 'ex', divine: 'div' };
@@ -206,7 +249,7 @@ const priceText = (p, cur) => {
 
 // Fills the calculator with a market's typical prices, to check it against today's rates.
 function flipFrom(m) {
-  const b = marketPrice(m.buyPrice), s = marketPrice(m.sellPrice);
+  const b = marketPrice(m.live?.buy ?? m.buyPrice), s = marketPrice(m.live?.sell ?? m.sellPrice); // book read wins
   Object.assign(flip, { field: 'buyAmount', buyAmount: b.amount, buyQty: b.qty, buyCurrency: m.buy, sellAmount: s.amount, sellQty: s.qty, sellCurrency: m.sell });
   showTab('flip');
   updateFlip();
@@ -219,11 +262,23 @@ const signedPct = x => `${x >= 0 ? '+' : ''}${pct(x)}`;
 const TREND_POINTS = 0.05;
 function trend(m) {
   if (m.lastMargin == null) return { arrow: '', text: 'sem troca nas duas moedas na última hora' };
+  // Re-priced from a book read: the margin shown is no longer the GGG median to compare with.
+  if (m.live) return { arrow: '', text: `última hora na GGG ${signedPct(m.lastMargin)}` };
   const d = m.lastMargin - m.margin;
   const text = `última hora ${signedPct(m.lastMargin)} (mediana ${signedPct(m.margin)})`;
   if (d >= TREND_POINTS) return { arrow: ' ▲', text };
   if (d <= -TREND_POINTS) return { arrow: ' ▼', text };
   return { arrow: '', text };
+}
+
+// What a book read (F2) changed: which steps use the price read on screen, and the GGG margin it replaced.
+function liveText(m) {
+  const { legs, buy, sell, conv, ts } = m.live;
+  const tag = on => (on ? ' (livro)' : ' (GGG)');
+  return ` · 📷 livro lido ${hhmm(ts)}: compra ${priceText(buy, m.buy)}${tag(legs.buy != null)}`
+    + ` · venda ${priceText(sell, m.sell)}${tag(legs.sell != null)}`
+    + ` · ${CUR[m.sell]}→${CUR[m.buy]} ${fmt(conv)}${tag(legs.convOrder != null)}`
+    + ` · mediana GGG era ${signedPct(m.orderMargin)}`;
 }
 
 // "45min", "4h30", "2.5 d"
@@ -279,15 +334,16 @@ function renderMarkets({ lastHour, rates, spreads = {}, list }) {
       title: `${m.name} · margem ≥5% em ${m.hitHours} de ${m.hours} horas com troca nas duas moedas (de ${m.of})`
         + ` · no pior quarto das horas ${signedPct(m.lowMargin)} · ${t.text}`
         + (book ? ` · c/ ordens ${signedPct(m.orderMargin)}, menos a faixa ${CUR[m.sell]}↔${CUR[m.buy]} de ${pct(spread)}` : '')
+        + (m.live ? liveText(m) : '')
         + ` · volume ${fmt(m.volDiv / m.of * 24)} div/dia`
         + (m.lot ? lotText(m) : ` · por ciclo: ${m.units} un. = ${fmt(m.turnoverDiv)} div`)
         + ' · clique para abrir no Flip',
       onclick: () => flipFrom(m),
       cells: [
         [m.name, 'name'],
-        [priceText(m.buyPrice, m.buy), 'num'],
-        [priceText(m.sellPrice, m.sell), 'num'],
-        [signedPct(m.margin) + t.arrow, 'num drop'],
+        [priceText(m.live?.buy ?? m.buyPrice, m.buy), 'num'],
+        [priceText(m.live?.sell ?? m.sellPrice, m.sell), 'num'],
+        [(m.live ? '📷 ' : '') + signedPct(m.margin) + (m.live ? '' : t.arrow), 'num ' + (m.margin >= 0 ? 'drop' : 'loss')],
         [`${m.hitHours}/${m.hours}`, 'num'],
         ...(m.lot
           ? [[price(m.lot.profitDiv), 'num'], [(m.lot.marketShare > 1 ? '⚠ ' : '') + duration(m.lot.hours), 'num']]

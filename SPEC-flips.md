@@ -206,3 +206,37 @@ ciclo é menor que a margem mostrada. É preciso conferir no jogo antes de girar
 - [x] Aba **Operações** removida a pedido do usuário (o foco passa a ser o flip). Saíram a tela,
       `src/trades.js` e os testes dela. A tabela `trades` continua no banco com o histórico.
 - [x] Os testes passam. (07/12: 58/58, já sem os 8 testes de Operações.)
+
+### Livro do jogo lido da tela com F2 (07/12)
+
+**Por quê:** os dados da GGG são médias de horas fechadas, sem profundidade. O painel do Currency
+Exchange no jogo mostra o livro de agora (Available Trades e Competing Trades).
+
+**Como:** F2 captura a tela principal, lê com o OCR do Windows (`src/ocr.ps1`, nada a instalar) e
+interpreta em `src/book.js`. Primeiro uma leitura da tela inteira acha o painel (os cabeçalhos
+"Ratio"/"Stock"); depois a tabela é lida ampliada 2× e 3×, e o topo (nomes) 2×.
+- **Regras do painel** (conferidas em 3 prints de 07/12): ratio "a : b" = a do item que quero por b do
+  que tenho, um dos lados é sempre 1. Available = ordens que posso pegar, da mais barata para baixo.
+  Competing = ordens iguais à minha, da melhor para baixo. Stock = a moeda que o dono da ordem oferece.
+  A última linha com < ou > soma o resto do livro.
+- **Segurança da leitura:** valor que as duas leituras não confirmam, ou que quebra a ordem do livro,
+  vira "?". O OCR erra mais deixando de ler do que lendo errado. Nos testes, nenhum ratio saiu errado e
+  um estoque saiu errado em 0,1%.
+- **Aba Flip:** card com o par lido, comprar já (livro), topo das ordens, spread de agora, a mediana
+  da GGG 24h e a tabela lida.
+- **Aba Mercados:** um mercado cujo livro do item foi lido há menos de 1h mostra 📷. A margem é refeita
+  juntando-se à melhor ordem de cada passo (compra no topo dos compradores, venda no topo dos
+  vendedores, conversão no topo dos vendedores ou, no modo livro, pegando o melhor comprador). Passo
+  sem leitura usa a mediana da GGG. Ler só a conversão não refaz nenhum mercado.
+- Leituras ficam na tabela `book_reads`. O overlay fica fora das capturas (`setContentProtection`).
+
+### Critérios
+
+- [x] F2 lê os dois prints de 07/12 em 1920×1080 em ~2,5–3,5 s (teste com a tecla de verdade e
+      `POEMARKET_SCREEN` apontando para o print).
+- [x] Fracturing ↔ Chaos: compra já 1:99, topo das ordens 1:95, spread 4,2%, +20% vs a mediana GGG.
+      Divine ↔ Chaos: 11,60 / 11, spread 5,5%.
+- [x] Com as duas leituras, a Fracturing na aba Mercados cai de +30% (mediana GGG) para 📷 +5,1%,
+      e a própria GGG confirma: última hora +8,9%.
+- [x] Os testes passam. (07/12: 69/69.)
+- [ ] Testar no jogo: F2 com o painel aberto (Alt+F2 está tomado por outro programa no PC do usuário).

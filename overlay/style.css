@@ -112,6 +112,10 @@ tr.clickable { cursor: pointer; }
 .flip-margin { font-size: 28px; }
 
 .small { font-size: 11px; }
+.book { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(200, 170, 110, 0.25); }
+.book p { margin: 3px 0; }
+.book table td { padding: 2px 4px; font-size: 12px; }
+.book-title { font-size: 13px; }
 .markets-opts { margin-top: 6px; gap: 6px; flex-wrap: wrap; }
 .markets-opts .opt { display: inline-flex; align-items: center; gap: 6px; }
 .markets-opts .toggle button { padding: 3px 7px; white-space: nowrap; }

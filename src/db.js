@@ -62,6 +62,13 @@ export function openDb(file = 'data/poemarket.db') {
     CREATE TABLE IF NOT EXISTS cx_cursor (game TEXT PRIMARY KEY, next_id INTEGER NOT NULL);
     -- Readable names for those ids (src/names.js).
     CREATE TABLE IF NOT EXISTS cx_names (game TEXT NOT NULL, gid TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (game, gid));
+    -- Order books read from the screen with F2 (src/book.js): "want" bought with "have" (GGG ids).
+    -- book: JSON { market, available, competing, issues } with prices in have per want.
+    CREATE TABLE IF NOT EXISTS book_reads (
+      game TEXT NOT NULL, league TEXT NOT NULL, ts TEXT NOT NULL,
+      want TEXT NOT NULL, have TEXT NOT NULL, book TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS book_reads_game_ts ON book_reads (game, league, ts);
   `);
   return db;
 }

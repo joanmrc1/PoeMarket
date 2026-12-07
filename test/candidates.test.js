@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { candidates, hourRates, baseSpreads, byProfitPerHour, BASES } from '../src/candidates.js';
+import { candidates, hourRates, baseSpreads, byProfitPerHour, pairMedian, withBook, BASES } from '../src/candidates.js';
 
 const C = BASES.chaos, EX = BASES.exalted, DIV = BASES.divine;
 const FRAC = 'Currency/CurrencyFractureRare';
@@ -137,4 +137,35 @@ test('a lot that fits one cycle takes one cycle; capital can be the limit too', 
   assert.ok(Math.abs(one.profitHourDiv - 0.3 * 5 / 1.5) < 1e-9);
   const [cap] = byProfitPerHour([m], { capitalDiv: 20, cycleHours: 1.5, qty: 50 });
   assert.deepEqual([cap.lot.cycles, cap.lot.limit], [3, 'capital']); // 20 + 20 + 10
+});
+
+test('pair median: either column order, hour averages', () => {
+  const rows = [row(0, C, FRAC, 800, 10), row(1, FRAC, C, 10, 900), row(2, C, FRAC, 850, 10)];
+  assert.equal(pairMedian(rows, FRAC, C), 85); // 80, 90, 85 c per Fracturing
+  assert.ok(Math.abs(pairMedian(rows, C, FRAC) - 10 / 850) < 1e-12); // median of 1/80, 1/90, 1/85
+  assert.equal(pairMedian(rows, FRAC, DIV), null);
+});
+
+test('books read on screen re-price a market; steps without a read keep the GGG numbers', () => {
+  // The 07/12 screens: Fracturing for chaos 95 bid / 99 ask, divine in chaos 11 bid / 11.60 ask.
+  const m = { item: FRAC, buy: 'chaos', sell: 'divine', margin: 0.31, buyPrice: 81.4, sellPrice: 8.56 };
+  const books = { [`${FRAC}|${C}`]: { bid: 95, ask: 99, ts: 't1' }, [`${DIV}|${C}`]: { bid: 11, ask: 11.6, ts: 't0' } }; // GGG ids
+  const [r] = withBook([m], (i, c) => books[`${i}|${c}`] ?? null, { divine: 1, chaos: 11.7 });
+  assert.ok(Math.abs(r.live.order - (8.56 * 11.6 / 95 - 1)) < 1e-9); // +4.5%: sell price still GGG's
+  assert.ok(Math.abs(r.live.book - (8.56 * 11 / 95 - 1)) < 1e-9);
+  assert.equal(r.live.ts, 't0'); // the oldest read used
+  assert.equal(r.live.legs.sell, null);
+  // No read of the item's own book (none at all, or only the conversion): untouched.
+  assert.equal(withBook([m], () => null, {})[0], m);
+  assert.equal(withBook([m], (i, c) => (i === DIV ? books[`${i}|${c}`] : null), {})[0], m);
+});
+
+test('a re-priced market that lost its margin stays in the list, at the bottom', () => {
+  const base = { buy: 'chaos', sell: 'divine', volDiv: 24000, of: 24, unitDiv: 1 };
+  const list = byProfitPerHour([
+    { ...base, item: 'gone', margin: 0.3, live: { order: -0.05, book: null } },
+    { ...base, item: 'ok', margin: 0.1 },
+    { ...base, item: 'dropped', margin: -0.01 },
+  ], { capitalDiv: 5, cycleHours: 1.5 });
+  assert.deepEqual(list.map(m => [m.item, m.margin]), [['ok', 0.1], ['gone', -0.05]]);
 });
