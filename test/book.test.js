@@ -13,7 +13,7 @@ const stocks = rows => rows.map(r => r.stock);
 test('the panel is found from the whole-screen pass, with the regions to read closer', () => {
   const p = locatePanel(frac.passes[0].words);
   assert.ok(Math.abs(p.k - 1) < 0.02);
-  const [table, , top] = p.passes;
+  const [table, , , top] = p.passes;
   // The table region holds both tables; the top region holds the item names.
   assert.ok(table[0] < 530 && table[0] + table[2] > 720 && table[1] < 300 && table[1] + table[3] > 660, `table ${table}`);
   assert.ok(top[0] < 300 && top[0] + top[2] > 900 && top[1] < 170 && top[1] + top[3] > 250, `top ${top}`);
@@ -30,6 +30,8 @@ test('ratio text as the OCR gives it', () => {
   assert.deepEqual(parseRatio('11 : 1'), { want: 11, have: 1 });
   assert.deepEqual(parseRatio('11.60', 'want'), { want: 1, have: 11.6 }); // "1 :" lost
   assert.equal(parseRatio('11.60'), null); // which side is 1 unknown
+  assert.deepEqual(parseRatio(': 10.i4', 'want'), { want: 1, have: 10.14 }); // "1" lost, "1" read as "i"
+  assert.equal(parseRatio('11 :', 'want'), null); // the number is on the 1 side: something else was lost
   assert.equal(parseRatio('1: 99 00'), null); // a stray number
   assert.equal(parseRatio('3 : 2'), null);
 });
@@ -109,4 +111,20 @@ test('quotes of "item in currency" from a read in either direction', () => {
   const m = quoteOf(mirror, 'div', 'c');
   assert.ok(Math.abs(m.bid - 11) < 1e-9 && Math.abs(m.ask - 11.6) < 1e-9);
   assert.equal(quoteOf(mirror, 'div', 'ex'), null);
+});
+
+// Same Divine/chaos panel later on (07/12, 13:41): the order popup sits ~50 px higher and its
+// "AVAILABLE TRADES" title overlaps the names row. Read with the table at 2x, 3x and 4x.
+test('popup higher on the panel: names still found, 2 of 3 passes decide a disputed value', () => {
+  const high = fixture('div-high');
+  const p = locatePanel(high.passes[0].words);
+  const top = p.passes[3];
+  assert.ok(top[1] < 225 && top[1] + top[3] > 250, `top ${top}`); // the names row, y ~234
+  const b = parseBook(high.passes.slice(1));
+  assert.equal(b.wantName, 'Divine Orb');
+  assert.equal(b.haveName, 'Chaos Orb');
+  assert.deepEqual(prices(b.available), [11.5, 11.6, 11.67, 11.8, 11.9, 11.9]);
+  assert.deepEqual(stocks(b.available), [90, 1184, 1412, 315, 1640, 36201]);
+  assert.deepEqual(prices(b.competing), [10.14, 10.14, 10.01, 10, 9.98, 9.98]);
+  assert.deepEqual(stocks(b.competing), [3763, 375, 2632, 55930, 449, 184806]); // "379" at 2x outvoted
 });

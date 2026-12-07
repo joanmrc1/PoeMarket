@@ -30,9 +30,17 @@ export function locatePanel(words) {
   if (!(k > 0.3 && k < 4)) return null;
   const R = (x, y, w, h, scale) => [Math.round(x), Math.round(y), Math.round(w), Math.round(h), scale];
   const table = [a.r.x - 60 * k, a.r.y - 10 * k, a.s.x - a.r.x + 170 * k, b.r.y - a.r.y + 175 * k];
+  // The item names are fixed on the panel, but the order popup over it moves up and down, so the
+  // top is anchored on the "MARKET RATIO" header (a "Ratio" above the tables with no Stock beside it).
+  const market = words
+    .filter(w => /^ratio$/i.test(w.t) && w.y < a.r.y - 40 * k && Math.abs(w.x - a.r.x) < 250 * k)
+    .sort((m, n) => n.y - m.y)[0];
+  const top = market
+    ? [market.x - 390 * k, market.y - 12 * k, 750 * k, 105 * k]
+    : [a.r.x - 290 * k, a.r.y - 150 * k, 746 * k, 105 * k];
   return {
     k,
-    passes: [R(...table, 2), R(...table, 3), R(a.r.x - 290 * k, a.r.y - 150 * k, 746 * k, 105 * k, 2)],
+    passes: [R(...table, 2), R(...table, 3), R(...table, 4), R(...top, 2)],
   };
 }
 
@@ -45,6 +53,7 @@ export function parseRatio(text, oneSide) {
   const s = text
     .replace(/[<>‹›«»]/g, ' ')
     .replace(/(^|[\s:])[iIl|](?=\s*[:•·',;])/g, '$11') // "i:" -> "1:"
+    .replace(/(?<=\d\.?)[iIl](?=\d)/g, '1') // "10.i4" -> "10.14"
     .replace(/(\d)\s*[•·',;]\s*(?=\d)/g, '$1 : ') // "1 • 110", "1,10" -> "1 : 110" ("." is the decimal point)
     .replace(/[•·',;]/g, ':');
   const nums = s.match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
@@ -52,7 +61,10 @@ export function parseRatio(text, oneSide) {
     const [a, b] = nums;
     return a === 1 || b === 1 ? { want: a, have: b } : null;
   }
-  if (nums.length === 1 && oneSide && nums[0] !== 1 && !s.includes(':')) {
+  // A lone number, or one on the right side of a ":" whose "1" was lost (": 10.14" when the 1 is the want side).
+  const colon = s.indexOf(':'), at = s.search(/\d/);
+  const sideOk = colon < 0 || (oneSide === 'want' ? colon < at : colon > at);
+  if (nums.length === 1 && oneSide && nums[0] !== 1 && sideOk) {
     return oneSide === 'want' ? { want: 1, have: nums[0] } : { want: nums[0], have: 1 };
   }
   return null;
@@ -68,7 +80,7 @@ const byX = ws => [...ws].sort((a, b) => a.x - b.x);
 const textOf = ws => byX(ws).map(w => w.t).join(' ');
 
 // The two tables of one pass, as rows of raw text: [{ table, row, ratioText, stockText, rest }].
-function tableRows(words) {
+export function tableRows(words) {
   const stock = words.filter(w => /^stock$/i.test(w.t));
   const heads = words
     .filter(w => /^ratio$/i.test(w.t))
@@ -95,13 +107,14 @@ function tableRows(words) {
 
 // The panel's top: item names on both sides and the market ratio in the middle.
 function topOf(words) {
-  const want = words.find(w => /^w\/?ant$/i.test(w.t));
+  const want = words.find(w => /^w\/?[aâáàã]nt$/i.test(w.t));
   const have = words.find(w => /^have$/i.test(w.t));
   if (!want || !have) return {};
   const mid = (want.x + have.x) / 2;
   const rowH = (have.x - want.x) / 20; // ~25 px at 1080p
   const nameRow = words.filter(w => w.y > want.y + rowH && w.y < want.y + rowH * 3.5);
-  const name = ws => ws.filter(w => /^[A-Za-z'’-]{2,}$/.test(w.t)).map(w => w.t).join(' ') || null;
+  // All-caps words are the order popup's title ("AVAILABLE TRADES") when it overlaps the names row.
+  const name = ws => ws.filter(w => /^[A-Za-z'’-]{2,}$/.test(w.t) && !/^[A-Z]{3,}$/.test(w.t)).map(w => w.t).join(' ') || null;
   const ratioRow = words.filter(w => Math.abs(w.y - want.y) < rowH / 2 && Math.abs(w.x - mid) < rowH * 4 && /\d/.test(w.t));
   return {
     wantName: name(byX(nameRow.filter(w => w.x < mid))),
@@ -111,6 +124,8 @@ function topOf(words) {
 }
 
 const price = r => r.have / r.want;
+// The reading more than half of the passes agree on, or null (no reading, or no majority).
+const majority = (reads, eq) => reads.find(v => reads.filter(q => eq(v, q)).length * 2 > reads.length) ?? null;
 const same = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a));
 
 // Merges the passes into one book. Returns { wantName, haveName, market, available, competing, issues }
@@ -132,8 +147,8 @@ export function parseBook(passes) {
       if (!seen.length) continue;
       const ratios = seen.map(r => parseRatio(r.ratioText, oneSide)).filter(Boolean);
       const stocks = seen.map(r => parseStock(r.stockText)).filter(s => s != null);
-      const ratio = ratios.length && ratios.every(r => same(price(r), price(ratios[0]))) ? ratios[0] : null;
-      const stock = stocks.length && stocks.every(s => s === stocks[0]) ? stocks[0] : null;
+      const ratio = majority(ratios, (r, q) => same(price(r), price(q)));
+      const stock = majority(stocks, (s, q) => s === q);
       if (ratios.length > 1 && !ratio) issues.push(`${table} linha ${row}: leituras diferentes do ratio`);
       if (stocks.length > 1 && stock == null) issues.push(`${table} linha ${row}: leituras diferentes do estoque`);
       tables[table].push({ row, ratio, price: ratio && price(ratio), stock, rest: seen.some(r => r.rest) });
