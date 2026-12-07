@@ -3,11 +3,12 @@ const $ = sel => document.querySelector(sel);
 const $$ = sel => [...document.querySelectorAll(sel)];
 let game = localStorage.getItem('game') ?? 'poe2';
 let league = localStorage.getItem(`league:${game}`);
-let rate = null; // chaos per divine, from the latest GGG hour (Mercados)
+// Small amounts read better in chaos, or in exalts when chaos is off (Mercados, from the latest GGG hour).
+let small = { unit: 'c', perDiv: null };
 
-// Below 1 divine, chaos reads better (when we know the rate).
-function price(div, chaosPerDiv = rate) {
-  if (Math.abs(div) < 1 && chaosPerDiv) return `${+(div * chaosPerDiv).toPrecision(3)}c`;
+// Below 1 divine, the small unit (when we know its rate).
+function price(div, perDiv = small.perDiv, unit = small.unit) {
+  if (Math.abs(div) < 1 && perDiv) return `${+(div * perDiv).toPrecision(3)}${unit}`;
   return `${+div.toPrecision(3)} div`;
 }
 const signed = div => (div > 0 ? '+' : '') + price(div);
@@ -89,8 +90,8 @@ function renderDrops({ lastRun, lastTs, drops, minDropPct }) {
     title: d.type,
     cells: [
       [d.item_name, 'name'],
-      [price(d.price_div, d.chaos_per_div), 'num'],
-      [price(d.avg_div, d.chaos_per_div), 'num dim'],
+      [price(d.price_div, d.chaos_per_div, 'c'), 'num'],
+      [price(d.avg_div, d.chaos_per_div, 'c'), 'num dim'],
       [`-${d.drop_pct.toFixed(0)}%`, 'num drop'],
       [`${+d.volume_div.toPrecision(3)}`, 'num dim'],
     ],
@@ -234,6 +235,9 @@ const marketOpts = {
   returnBy: localStorage.getItem('marketReturn') ?? 'order', // convert back with an order or from the book
   qty: localStorage.getItem('marketQty') ?? '', // units in the lot; empty = one cycle of what capital and market allow
 };
+// Currencies you trade with, per game: markets buying or selling in another one are hidden. At least two.
+const BASE_KEYS = ['chaos', 'exalted', 'divine'];
+const basesFor = g => (localStorage.getItem(`marketBases:${g}`) ?? BASE_KEYS.join(',')).split(',').filter(b => BASE_KEYS.includes(b));
 const MARKET_TOGGLES = { '#markets-hours': ['hours', 'marketHours'], '#markets-capital': ['capitalDiv', 'marketCapital'], '#markets-cycle': ['cycleHours', 'marketCycle'], '#markets-return': ['returnBy', 'marketReturn'] };
 const toggleValue = v => (Number.isNaN(Number(v)) ? v : Number(v));
 
@@ -305,7 +309,10 @@ function renderMarkets({ lastHour, rates, spreads = {}, list }) {
   }
   $('#markets-qty').textContent = marketOpts.qty || 'auto';
   $('#markets-qty').classList.toggle('dim', !marketOpts.qty);
-  if (rates?.chaos) rate = rates.chaos;
+  const bases = basesFor(game);
+  for (const b of $$('#markets-bases button')) b.classList.toggle('active', bases.includes(b.dataset.v));
+  small = bases.includes('chaos') && rates?.chaos ? { unit: 'c', perDiv: rates.chaos }
+    : rates?.exalted ? { unit: 'ex', perDiv: rates.exalted } : { unit: 'c', perDiv: rates?.chaos ?? null };
   if (!lastHour) {
     $('#markets-status').textContent = 'Sem dados da GGG nesta liga ainda.';
     $('#markets-note').textContent = '';
@@ -359,6 +366,16 @@ for (const [sel, [key, storeKey]] of Object.entries(MARKET_TOGGLES)) {
   }
 }
 
+for (const b of $$('#markets-bases button')) {
+  b.onclick = () => {
+    const on = basesFor(game);
+    const next = on.includes(b.dataset.v) ? on.filter(x => x !== b.dataset.v) : [...on, b.dataset.v];
+    if (next.length < 2) return; // a flip needs a currency to buy in and another to sell in
+    localStorage.setItem(`marketBases:${game}`, BASE_KEYS.filter(x => next.includes(x)).join(','));
+    refreshMarkets();
+  };
+}
+
 // Qtd: tapping the field opens its keypad, OK closes it. Each key re-ranks the list.
 $('#markets-qty').onclick = () => { $('[data-target=markets]').hidden = !$('[data-target=markets]').hidden; };
 $('#markets-qty-ok').onclick = () => { $('[data-target=markets]').hidden = true; };
@@ -372,7 +389,7 @@ async function refreshMarkets() {
   if (!league) return;
   // Answers can arrive out of order while typing a quantity, so only the latest one is shown.
   const seq = ++marketsSeq;
-  const res = await window.poe.markets(game, league, { ...marketOpts, qty: Number(marketOpts.qty) || 0 });
+  const res = await window.poe.markets(game, league, { ...marketOpts, qty: Number(marketOpts.qty) || 0, bases: basesFor(game) });
   if (seq === marketsSeq) renderMarkets(res);
 }
 

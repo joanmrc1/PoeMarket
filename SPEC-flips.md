@@ -240,3 +240,11 @@ interpreta em `src/book.js`. Primeiro uma leitura da tela inteira acha o painel 
       e a própria GGG confirma: última hora +8,9%.
 - [x] Os testes passam. (07/12: 69/69.)
 - [ ] Testar no jogo: F2 com o painel aberto (Alt+F2 está tomado por outro programa no PC do usuário).
+
+## Moedas da aba Mercados (07/12)
+
+No início de liga quase não há chaos; exalted e divine circulam mais. A aba já compara as três
+moedas, mas o topo da lista podia ficar só com chaos→divine.
+
+- [x] Seletor **Moedas** (c / ex / div) na aba Mercados, guardado por jogo. Um mercado só aparece se compra e venda usam moedas marcadas. Pelo menos duas ficam marcadas.
+- [x] Com chaos desligado, valores abaixo de 1 div aparecem em ex em vez de c.

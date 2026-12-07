@@ -10,7 +10,7 @@ import { leagues, currentDrops } from '../src/drops.js';
 import { logTag } from '../src/collector.js';
 import { detectGame } from '../src/games.js';
 import { perDivine, flipResult } from '../src/flip.js';
-import { candidates, hourRates, baseSpreads, byProfitPerHour, pairMedian, withBook } from '../src/candidates.js';
+import { candidates, hourRates, baseSpreads, byProfitPerHour, pairMedian, withBook, BASES } from '../src/candidates.js';
 import { namesOf, fallbackName } from '../src/names.js';
 import { locatePanel, parseBook, resolveName, quoteOf, usableRead } from '../src/book.js';
 
@@ -42,7 +42,7 @@ function recentReads(game, league) {
 }
 
 // Candidate markets from the GGG hourly digests of the last `hours` hours.
-ipcMain.handle('markets', (_e, { game, league, hours, capitalDiv, cycleHours, returnBy, qty }) => {
+ipcMain.handle('markets', (_e, { game, league, hours, capitalDiv, cycleHours, returnBy, qty, bases = Object.keys(BASES) }) => {
   context = { game, league };
   const lastHour = db.prepare('SELECT MAX(hour_ts) AS h FROM cx_markets WHERE game = ? AND league = ?').get(game, league).h;
   if (!lastHour) return { lastHour: null, list: [] };
@@ -57,7 +57,7 @@ ipcMain.handle('markets', (_e, { game, league, hours, capitalDiv, cycleHours, re
     for (const r of reads) { const q = quoteOf(r, item, cur); if (q) return { ...q, ts: r.ts }; }
     return null;
   };
-  const ranked = byProfitPerHour(withBook(candidates(rows, { limit: Infinity }), quote, rates), { capitalDiv, cycleHours, returnBy, spreads, qty });
+  const ranked = byProfitPerHour(withBook(candidates(rows, { limit: Infinity }).filter(m => bases.includes(m.buy) && bases.includes(m.sell)), quote, rates), { capitalDiv, cycleHours, returnBy, spreads, qty });
   // Top 20, plus any market with a fresh read even if it sank below them.
   const list = [...ranked.slice(0, 20), ...ranked.slice(20).filter(m => m.live)];
   return { lastHour, rates, spreads, list: list.map(c => ({ ...c, name: names.get(c.item) ?? fallbackName(c.item) })) };
