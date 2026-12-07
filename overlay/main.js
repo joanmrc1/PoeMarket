@@ -38,17 +38,18 @@ ipcMain.handle('flip', (_e, { game, league, buy, sell }) => {
 });
 
 // Candidate markets from the GGG hourly digests of the last `hours` hours.
-ipcMain.handle('markets', (_e, { game, league, hours, capitalDiv, cycleHours }) => {
+ipcMain.handle('markets', (_e, { game, league, hours, capitalDiv, cycleHours, returnBy }) => {
   const lastHour = db.prepare('SELECT MAX(hour_ts) AS h FROM cx_markets WHERE game = ? AND league = ?').get(game, league).h;
   if (!lastHour) return { lastHour: null, list: [] };
   const since = new Date(Date.parse(lastHour) - (hours - 1) * 3600_000).toISOString();
   const rows = db.prepare('SELECT * FROM cx_markets WHERE game = ? AND league = ? AND hour_ts >= ?').all(game, league, since);
   const names = namesOf(db, game);
+  const spreads = baseSpreads(rows);
   return {
     lastHour,
     rates: hourRates(rows.filter(r => r.hour_ts === lastHour)),
-    spreads: baseSpreads(rows),
-    list: byProfitPerHour(candidates(rows, { limit: Infinity }), { capitalDiv, cycleHours })
+    spreads,
+    list: byProfitPerHour(candidates(rows, { limit: Infinity }), { capitalDiv, cycleHours, returnBy, spreads })
       .slice(0, 20)
       .map(c => ({ ...c, name: names.get(c.item) ?? fallbackName(c.item) })),
   };

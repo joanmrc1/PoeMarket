@@ -177,3 +177,17 @@ ciclo é menor que a margem mostrada. É preciso conferir no jogo antes de girar
       - **Botões:** capital 5/20/100 div e ciclo 1h/1h30/3h, que ficam salvos.
       - **Conferência:** com 20 div, a Fracturing dá 2 un. e 2,6 div/h, o mesmo do teste no jogo
         (+44 c em 1h30 ≈ 2,5 div/h).
+
+### Melhorias da aba Mercados (07/12)
+
+- [x] **Volta: ordem | livro.** Na opção livro, a conversão de volta para a moeda da compra pega o
+      livro em vez de esperar uma ordem. Cada margem perde a faixa do par (`(1 + m) / (1 + faixa) − 1`),
+      e o ciclo fica 1/3 mais curto, porque são 2 etapas em vez de 3. Um mercado sem faixa conhecida
+      ou com margem ≤ 0 sai da lista. (Dados de 07/12: Fracturing +28,1% com ordem e +8,4% pelo livro.
+      O teste de 05/12, pegando o livro nas três etapas, deu −10,8%.)
+- [x] **Estabilidade:** coluna "Horas" com as horas em que a margem foi ≥ 5% sobre as horas com troca
+      nas duas moedas (ex.: 23/24). O tooltip mostra a margem do pior quarto das horas.
+- [x] **Tendência:** ▲/▼ na margem quando a última hora da janela está 5 pontos ou mais acima ou
+      abaixo da mediana. Sem seta quando o item não foi trocado nas duas moedas na última hora.
+- [x] A tabela de 6 colunas cabe nos 460 px do overlay (conferido com print nos dois modos).
+- [x] Os testes passam. (07/12: 64/64.)

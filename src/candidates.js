@@ -12,6 +12,8 @@ export const BASES = {
 };
 const BASE_OF = new Map(Object.entries(BASES).map(([k, v]) => [v, k]));
 
+// Value at fraction q of the sorted list, picked (not interpolated): q = 0.25 is the worst quarter.
+const quantile = (xs, q) => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) * q)];
 const median = xs => {
   const s = [...xs].sort((a, b) => a - b);
   const m = s.length >> 1;
@@ -34,17 +36,29 @@ export function hourRates(rows) {
 // One cycle turns over your capital, but at most MAX_SHARE of what the market trades in that
 // time, so your orders don't move the price. Only whole units are bought: with 5 div you can't
 // flip a 25 div item. Cycle time measured in game 05/12: 3 steps × 30 min.
+// returnBy 'book': the last step (converting back to the buy currency) takes the order book
+// instead of waiting for an order. That pays the pair's whole hourly range (in game 05/12:
+// 10.59 c/div in the book vs 12.5 average, about the 18% range) and skips one of the 3 steps.
 // shortcut: 10% is a guess, not measured; lower it if big orders stop filling.
 export const MAX_SHARE = 0.1;
-export function byProfitPerHour(list, { capitalDiv, cycleHours }) {
+export function byProfitPerHour(list, { capitalDiv, cycleHours, returnBy = 'order', spreads = {} }) {
+  const book = returnBy === 'book';
+  const hours = book ? cycleHours * 2 / 3 : cycleHours;
   return list
     .map(m => {
-      const budget = Math.min(capitalDiv, MAX_SHARE * (m.volDiv / m.of) * cycleHours);
+      // By the book every margin (median, worst quarter, last hour) loses the spread; orderMargin keeps the original.
+      const spread = spreads[[m.buy, m.sell].sort().join('-')];
+      const adj = x => (!book || x == null ? x : spread == null ? NaN : (1 + x) / (1 + spread) - 1);
+      const margin = adj(m.margin);
+      const budget = Math.min(capitalDiv, MAX_SHARE * (m.volDiv / m.of) * hours);
       const units = Math.floor(budget / m.unitDiv);
       const turnoverDiv = units * m.unitDiv;
-      return { ...m, units, turnoverDiv, profitHourDiv: m.margin * turnoverDiv / cycleHours };
+      return {
+        ...m, orderMargin: m.margin, margin, lowMargin: adj(m.lowMargin), lastMargin: adj(m.lastMargin),
+        units, turnoverDiv, profitHourDiv: margin * turnoverDiv / hours,
+      };
     })
-    .filter(m => m.units > 0)
+    .filter(m => m.units > 0 && m.margin > 0)
     .sort((a, b) => b.profitHourDiv - a.profitHourDiv);
 }
 
@@ -72,6 +86,7 @@ export const MAX_MARGIN = 1;
 export function candidates(rows, { minMargin = 0.05, minShare = 0.25, limit = 20 } = {}) {
   const byHour = Map.groupBy(rows, r => r.hour_ts);
   const hours = byHour.size;
+  const lastHour = [...byHour.keys()].sort().at(-1);
   const minHours = Math.max(3, Math.ceil(hours * minShare));
   // item -> base -> hour -> { price: base units per item, volDiv }
   const markets = new Map();
@@ -93,11 +108,12 @@ export function candidates(rows, { minMargin = 0.05, minShare = 0.25, limit = 20
     for (const [buy, buyHours] of m) for (const [sell, sellHours] of m) {
       if (buy === sell) continue;
       const margins = [], buyPrices = [], sellPrices = [], unitDivs = [];
-      let volDiv = 0;
+      let volDiv = 0, lastMargin = null;
       for (const [hour, b] of buyHours) {
         const s = sellHours.get(hour);
         if (!s) continue;
         margins.push((s.price / s.rate) / (b.price / b.rate) - 1);
+        if (hour === lastHour) lastMargin = margins.at(-1);
         buyPrices.push(b.price);
         unitDivs.push(b.price / b.rate);
         sellPrices.push(s.price);
@@ -107,7 +123,7 @@ export function candidates(rows, { minMargin = 0.05, minShare = 0.25, limit = 20
       const margin = median(margins);
       if (margin < minMargin || margin > MAX_MARGIN) continue;
       out.push({
-        item, buy, sell, margin,
+        item, buy, sell, margin, lastMargin, lowMargin: quantile(margins, 0.25),
         hours: margins.length, of: hours,
         hitHours: margins.filter(x => x >= minMargin).length,
         buyPrice: median(buyPrices), sellPrice: median(sellPrices), unitDiv: median(unitDivs),

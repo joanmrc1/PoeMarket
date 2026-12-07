@@ -273,8 +273,10 @@ const marketOpts = {
   hours: Number(localStorage.getItem('marketHours') ?? 24),
   capitalDiv: Number(localStorage.getItem('marketCapital') ?? 20),
   cycleHours: Number(localStorage.getItem('marketCycle') ?? 1.5), // measured in game 05/12
+  returnBy: localStorage.getItem('marketReturn') ?? 'order', // convert back with an order or from the book
 };
-const MARKET_TOGGLES = { '#markets-hours': ['hours', 'marketHours'], '#markets-capital': ['capitalDiv', 'marketCapital'], '#markets-cycle': ['cycleHours', 'marketCycle'] };
+const MARKET_TOGGLES = { '#markets-hours': ['hours', 'marketHours'], '#markets-capital': ['capitalDiv', 'marketCapital'], '#markets-cycle': ['cycleHours', 'marketCycle'], '#markets-return': ['returnBy', 'marketReturn'] };
+const toggleValue = v => (Number.isNaN(Number(v)) ? v : Number(v));
 
 // A price as the game's order screen shows it: "8.5 div", or "1 c por 58" for cheap items.
 // Only from 10 per unit up: rounding "1 por 2.7" to 3 would move the price by 10%.
@@ -296,10 +298,21 @@ function flipFrom(m) {
 
 const pairKey = (x, y) => [x, y].sort().join('-');
 const pct = x => `${fmt(x * 100)}%`;
+const signedPct = x => `${x >= 0 ? '+' : ''}${pct(x)}`;
+// The last hour against the window's median: an arrow when it moved 5 points or more.
+const TREND_POINTS = 0.05;
+function trend(m) {
+  if (m.lastMargin == null) return { arrow: '', text: 'sem troca nas duas moedas na última hora' };
+  const d = m.lastMargin - m.margin;
+  const text = `última hora ${signedPct(m.lastMargin)} (mediana ${signedPct(m.margin)})`;
+  if (d >= TREND_POINTS) return { arrow: ' ▲', text };
+  if (d <= -TREND_POINTS) return { arrow: ' ▼', text };
+  return { arrow: '', text };
+}
 
 function renderMarkets({ lastHour, rates, spreads = {}, list }) {
   for (const [sel, [key]] of Object.entries(MARKET_TOGGLES)) {
-    for (const b of $$(`${sel} button`)) b.classList.toggle('active', Number(b.dataset.v) === marketOpts[key]);
+    for (const b of $$(`${sel} button`)) b.classList.toggle('active', toggleValue(b.dataset.v) === marketOpts[key]);
   }
   if (!lastHour) {
     $('#markets-status').textContent = 'Sem dados da GGG nesta liga ainda.';
@@ -319,25 +332,32 @@ function renderMarkets({ lastHour, rates, spreads = {}, list }) {
     $('#markets').replaceChildren(el('p', { className: 'empty', textContent: 'Nenhum mercado com margem recorrente.' }));
     return;
   }
-  $('#markets').replaceChildren(table(['Item', 'Compra', 'Vende', 'C/ ordens', 'Lucro/h'], list.map(m => ({
-    title: `Margem ≥5% em ${m.hitHours} de ${m.hours} horas com troca nas duas moedas (de ${m.of})`
-      + ` · volume ${fmt(m.volDiv / m.of * 24)} div/dia · por ciclo: ${m.units} un. = ${fmt(m.turnoverDiv)} div`
-      + (spreads[pairKey(m.buy, m.sell)] != null ? ` · converter ${CUR[m.sell]}→${CUR[m.buy]} pelo livro custa até ${pct(spreads[pairKey(m.buy, m.sell)])}` : '')
-      + ' · clique para abrir no Flip',
-    onclick: () => flipFrom(m),
-    cells: [
-      [m.name, 'name'],
-      [priceText(m.buyPrice, m.buy), 'num'],
-      [priceText(m.sellPrice, m.sell), 'num'],
-      [`+${fmt(m.margin * 100)}%`, 'num drop'],
-      [price(m.profitHourDiv), 'num'],
-    ],
-  }))));
+  const book = marketOpts.returnBy === 'book';
+  $('#markets').replaceChildren(table(['Item', 'Compra', 'Vende', book ? 'C/ livro' : 'C/ ordens', 'Horas', 'Lucro/h'], list.map(m => {
+    const t = trend(m);
+    const spread = spreads[pairKey(m.buy, m.sell)];
+    return {
+      title: `${m.name} · margem ≥5% em ${m.hitHours} de ${m.hours} horas com troca nas duas moedas (de ${m.of})`
+        + ` · no pior quarto das horas ${signedPct(m.lowMargin)} · ${t.text}`
+        + (book ? ` · c/ ordens ${signedPct(m.orderMargin)}, menos a faixa ${CUR[m.sell]}↔${CUR[m.buy]} de ${pct(spread)}` : '')
+        + ` · volume ${fmt(m.volDiv / m.of * 24)} div/dia · por ciclo: ${m.units} un. = ${fmt(m.turnoverDiv)} div`
+        + ' · clique para abrir no Flip',
+      onclick: () => flipFrom(m),
+      cells: [
+        [m.name, 'name'],
+        [priceText(m.buyPrice, m.buy), 'num'],
+        [priceText(m.sellPrice, m.sell), 'num'],
+        [signedPct(m.margin) + t.arrow, 'num drop'],
+        [`${m.hitHours}/${m.hours}`, 'num'],
+        [price(m.profitHourDiv), 'num'],
+      ],
+    };
+  })));
 }
 
 for (const [sel, [key, storeKey]] of Object.entries(MARKET_TOGGLES)) {
   for (const b of $$(`${sel} button`)) {
-    b.onclick = () => { marketOpts[key] = Number(b.dataset.v); localStorage.setItem(storeKey, b.dataset.v); refreshMarkets(); };
+    b.onclick = () => { marketOpts[key] = toggleValue(b.dataset.v); localStorage.setItem(storeKey, b.dataset.v); refreshMarkets(); };
   }
 }
 

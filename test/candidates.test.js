@@ -87,3 +87,32 @@ test('profit per hour ranks a deep market above a thin one with a bigger margin'
   const thin = { item: 'thin', margin: 0.8, volDiv: 240, of: 24, unitDiv: 1 }; // room for 1 unit per cycle
   assert.deepEqual(byProfitPerHour([thin, deep], { capitalDiv: 20, cycleHours: 1.5 }).map(m => m.item), ['deep', 'thin']);
 });
+
+test('stability: the worst quarter of the hours and the margin in the last hour of the window', () => {
+  // Hours 0-2 at 80 c (+27.5%), last hour at 70 c (+45.7%).
+  const rows = [...[0, 1, 2].flatMap(h => hour(h)), ...hour(3, { chaos: 70 })];
+  const [c] = candidates(rows);
+  assert.ok(Math.abs(c.lastMargin - (8.5 / (70 / 12) - 1)) < 1e-9);
+  assert.ok(Math.abs(c.lowMargin - (8.5 / (80 / 12) - 1)) < 1e-9);
+});
+
+test('no last-hour margin when the item did not trade in both currencies in the last hour', () => {
+  const rows = [...[0, 1, 2].flatMap(h => hour(h)), ...hour(3).slice(0, 3)];
+  assert.equal(candidates(rows)[0].lastMargin, null);
+});
+
+test('converting back by taking the book pays the pair spread and saves one of the three steps', () => {
+  const m = { buy: 'chaos', sell: 'divine', margin: 0.3, volDiv: 24000, of: 24, unitDiv: 1 };
+  const [r] = byProfitPerHour([m], { capitalDiv: 5, cycleHours: 1.5, returnBy: 'book', spreads: { 'chaos-divine': 0.18 } });
+  assert.ok(Math.abs(r.margin - (1.3 / 1.18 - 1)) < 1e-9); // +10.2%
+  assert.ok(Math.abs(r.profitHourDiv - r.margin * 5 / 1) < 1e-9); // 1h30 -> 1h
+  const [o] = byProfitPerHour([m], { capitalDiv: 5, cycleHours: 1.5 });
+  assert.equal(o.margin, 0.3);
+  assert.equal(r.orderMargin, 0.3);
+});
+
+test('by the book, a market that loses money or has no known spread is dropped', () => {
+  const m = { buy: 'chaos', sell: 'divine', margin: 0.1, volDiv: 24000, of: 24, unitDiv: 1 };
+  assert.equal(byProfitPerHour([m], { capitalDiv: 5, cycleHours: 1.5, returnBy: 'book', spreads: { 'chaos-divine': 0.18 } }).length, 0);
+  assert.equal(byProfitPerHour([{ ...m, margin: 0.5 }], { capitalDiv: 5, cycleHours: 1.5, returnBy: 'book', spreads: {} }).length, 0);
+});
