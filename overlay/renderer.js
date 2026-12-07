@@ -253,7 +253,10 @@ const priceText = (p, cur) => {
 
 // Fills the calculator with a market's typical prices, to check it against today's rates.
 function flipFrom(m) {
-  const b = marketPrice(m.live?.buy ?? m.buyPrice), s = marketPrice(m.live?.sell ?? m.sellPrice); // book read wins
+  // The whole-number orders when there are; otherwise the typical prices (a book read wins).
+  const o = m.order && { amount: String(m.order.pay), qty: String(m.order.units) };
+  const b = o ?? marketPrice(m.live?.buy ?? m.buyPrice);
+  const s = m.order ? { amount: String(m.order.get), qty: String(m.order.units) } : marketPrice(m.live?.sell ?? m.sellPrice);
   Object.assign(flip, { field: 'buyAmount', buyAmount: b.amount, buyQty: b.qty, buyCurrency: m.buy, sellAmount: s.amount, sellQty: s.qty, sellCurrency: m.sell });
   showTab('flip');
   updateFlip();
@@ -293,6 +296,15 @@ function duration(h) {
   return `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, '0') : ''}`;
 }
 
+// The orders to type in game (whole amounts on both sides), next to the price per unit.
+function orderText(m) {
+  const per = ` (${priceText(m.live?.buy ?? m.buyPrice, m.buy)} → ${priceText(m.live?.sell ?? m.sellPrice, m.sell)} cada)`;
+  if (!m.order) return ` · lote pequeno demais para uma ordem inteira${per}`;
+  const { units, pay, get, margin, profitDiv } = m.order;
+  return ` · ordens no jogo: compre ${units} por ${pay} ${CUR[m.buy]}, venda ${units === 1 ? 'a unidade' : `os ${units}`} por ${get} ${CUR[m.sell]}${per}`
+    + ` · com o arredondamento ${signedPct(margin)} (preço médio: ${signedPct(m.margin)}), lucro ${price(profitDiv)} por ciclo`;
+}
+
 // A lot bigger than everything the market trades in an hour will likely move the price.
 function lotText(m) {
   const { qty, cycles, hours, profitDiv, costDiv, limit, marketShare } = m.lot;
@@ -311,8 +323,9 @@ function renderMarkets({ lastHour, rates, spreads = {}, list }) {
   $('#markets-qty').classList.toggle('dim', !marketOpts.qty);
   const bases = basesFor(game);
   for (const b of $$('#markets-bases button')) b.classList.toggle('active', bases.includes(b.dataset.v));
-  small = bases.includes('chaos') && rates?.chaos ? { unit: 'c', perDiv: rates.chaos }
-    : rates?.exalted ? { unit: 'ex', perDiv: rates.exalted } : { unit: 'c', perDiv: rates?.chaos ?? null };
+  // The cheapest currency you trade with (most units per divine): chaos in PoE1, exalts in PoE2.
+  const cheap = ['chaos', 'exalted'].filter(b => bases.includes(b) && rates?.[b]).sort((a, b) => rates[b] - rates[a])[0];
+  small = cheap ? { unit: CUR[cheap], perDiv: rates[cheap] } : { unit: 'c', perDiv: rates?.chaos ?? null };
   if (!lastHour) {
     $('#markets-status').textContent = 'Sem dados da GGG nesta liga ainda.';
     $('#markets-note').textContent = '';
@@ -344,13 +357,16 @@ function renderMarkets({ lastHour, rates, spreads = {}, list }) {
         + (m.live ? liveText(m) : '')
         + ` · volume ${fmt(m.volDiv / m.of * 24)} div/dia`
         + (m.lot ? lotText(m) : ` · por ciclo: ${m.units} un. = ${fmt(m.turnoverDiv)} div`)
+        + orderText(m)
         + ' · clique para abrir no Flip',
       onclick: () => flipFrom(m),
       cells: [
         [m.name, 'name'],
-        [priceText(m.live?.buy ?? m.buyPrice, m.buy), 'num'],
-        [priceText(m.live?.sell ?? m.sellPrice, m.sell), 'num'],
-        [(m.live ? '📷 ' : '') + signedPct(m.margin) + (m.live ? '' : t.arrow), 'num ' + (m.margin >= 0 ? 'drop' : 'loss')],
+        ...(m.order
+          ? [[`${m.order.pay} ${CUR[m.buy]} por ${m.order.units}`, 'num'], [`${m.order.get} ${CUR[m.sell]} por ${m.order.units}`, 'num']]
+          : [[priceText(m.live?.buy ?? m.buyPrice, m.buy), 'num dim'], [priceText(m.live?.sell ?? m.sellPrice, m.sell), 'num dim']]),
+        // The margin of the orders you would type (whole amounts), when there are.
+        [(m.live ? '📷 ' : '') + signedPct(m.order?.margin ?? m.margin) + (m.live ? '' : t.arrow), 'num ' + ((m.order?.margin ?? m.margin) >= 0 ? 'drop' : 'loss')],
         [`${m.hitHours}/${m.hours}`, 'num'],
         ...(m.lot
           ? [[price(m.lot.profitDiv), 'num'], [(m.lot.marketShare > 1 ? '⚠ ' : '') + duration(m.lot.hours), 'num']]

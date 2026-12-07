@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { candidates, hourRates, baseSpreads, byProfitPerHour, pairMedian, withBook, BASES } from '../src/candidates.js';
+import { candidates, hourRates, baseSpreads, byProfitPerHour, pairMedian, withBook, wholeOrder, BASES } from '../src/candidates.js';
 
 const C = BASES.chaos, EX = BASES.exalted, DIV = BASES.divine;
 const FRAC = 'Currency/CurrencyFractureRare';
@@ -171,4 +171,36 @@ test('a re-priced market that lost its margin stays in the list, at the bottom',
     { ...base, item: 'dropped', margin: -0.01 },
   ], { capitalDiv: 5, cycleHours: 1.5 });
   assert.deepEqual(list.map(m => [m.item, m.margin]), [['ok', 0.1], ['gone', -0.05]]);
+});
+
+test('whole-number orders: the biggest lot whose rounding keeps the most profit', () => {
+  // Vaal Orb at 0.135 c, sold at 0.0219 ex: "0.135 c" cannot be typed in game.
+  const m = { buy: 'chaos', sell: 'exalted', margin: 0.1, buyPrice: 0.135, sellPrice: 0.0219, unitDiv: 0.135 / 345 };
+  const o = wholeOrder(m, 500);
+  assert.ok(o.units <= 500 && o.units >= 400);
+  assert.ok(Number.isInteger(o.pay) && Number.isInteger(o.get));
+  assert.ok(Math.abs(o.pay / o.units / 0.135 - 1) < 0.02 && Math.abs(o.get / o.units / 0.0219 - 1) < 0.02);
+  assert.ok(o.margin > 0.08); // rounding costs little on a lot this size
+  // Too small to be whole on both sides: 3 Vaal for 0.4 c.
+  assert.equal(wholeOrder(m, 3), null);
+  // One unit of an expensive item: 8.6 ex can only be asked as 8 (9 would sit above the market).
+  assert.deepEqual(wholeOrder({ ...m, buyPrice: 95, sellPrice: 8.6, unitDiv: 95 / 345 }, 1), { units: 1, pay: 95, get: 8, margin: 1.1 * (8 / 8.6) - 1, profitDiv: (1.1 * (8 / 8.6) - 1) * (95 / 345) });
+});
+
+test('ranked markets carry the orders for one cycle (or for the lot, if smaller)', () => {
+  const base = { item: 'x', buy: 'chaos', sell: 'exalted', margin: 0.2, buyPrice: 2, sellPrice: 1, unitDiv: 0.1, volDiv: 2400, of: 24 };
+  const [a] = byProfitPerHour([base], { capitalDiv: 5, cycleHours: 1 }); // capital: 50 units
+  assert.deepEqual([a.order.units, a.order.pay, a.order.get], [50, 100, 50]);
+  const [b] = byProfitPerHour([base], { capitalDiv: 5, cycleHours: 1, qty: 7 });
+  assert.deepEqual([b.order.units, b.order.pay, b.order.get], [7, 14, 7]);
+});
+
+test('profit per hour is the whole-number orders; a cycle too small for them earns nothing', () => {
+  const base = { buy: 'exalted', sell: 'chaos', margin: 0.5, volDiv: 2400, of: 24, unitDiv: 0.034 };
+  // 11.7 ex -> 0.308 c each, but only 2 units fit a cycle: 0.6 c cannot be asked, so no order.
+  const [tiny] = byProfitPerHour([{ ...base, item: 'tiny', buyPrice: 11.7, sellPrice: 0.308 }], { capitalDiv: 0.07, cycleHours: 1 });
+  assert.equal(tiny.order, null);
+  assert.equal(tiny.profitHourDiv, 0);
+  const [ok] = byProfitPerHour([{ ...base, item: 'ok', buyPrice: 11.7, sellPrice: 0.308 }], { capitalDiv: 20, cycleHours: 1 });
+  assert.ok(Math.abs(ok.profitHourDiv - ok.order.profitDiv) < 1e-12);
 });

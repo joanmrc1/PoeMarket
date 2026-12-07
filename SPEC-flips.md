@@ -248,3 +248,12 @@ moedas, mas o topo da lista podia ficar só com chaos→divine.
 
 - [x] Seletor **Moedas** (c / ex / div) na aba Mercados, guardado por jogo. Um mercado só aparece se compra e venda usam moedas marcadas. Pelo menos duas ficam marcadas.
 - [x] Com chaos desligado, valores abaixo de 1 div aparecem em ex em vez de c.
+
+## Ordens em números inteiros (07/12)
+
+"0.135 c" por Vaal não se digita no jogo: as ordens são inteiras dos dois lados.
+
+- [x] Compra e Vende mostram a ordem de um ciclo: "14 c por 82" e "526 ex por 82". O tamanho é o maior lote que o capital e 10% do mercado permitem (ou a Qtd, se for menor), entre 80% e 100% dele, escolhido pelo arredondamento que deixa mais lucro.
+- [x] Arredonda para a ordem executar: paga pelo menos o preço médio, pede no máximo o preço médio.
+- [x] Margem e Lucro/h são os da ordem arredondada. Sem ordem inteira possível, o preço por unidade aparece apagado e o lucro é 0.
+- [x] Valores pequenos aparecem na moeda marcada mais barata (ex no PoE2, onde 1 c ≈ 32 ex).

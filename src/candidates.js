@@ -71,11 +71,36 @@ export function byProfitPerHour(list, { capitalDiv, cycleHours, returnBy = 'orde
         };
         out.profitHourDiv = profitDiv / out.lot.hours;
       }
+      // The orders you can actually type. Without a lot, profit per hour is theirs: a market whose
+      // cycle is too small for whole amounts on both sides earns nothing and sinks.
+      out.order = wholeOrder(out, Math.min(qty || units, units));
+      const priced = (m.live?.buy ?? m.buyPrice) > 0 && (m.live?.sell ?? m.sellPrice) > 0;
+      if (!out.lot && units > 0 && priced) out.profitHourDiv = out.order ? out.order.profitDiv / hours : 0;
       return out;
     })
     // A market with a fresh book read stays even when it no longer pays: that is the news.
     .filter(m => m.units > 0 && (m.margin > 0 || m.live))
     .sort((a, b) => b.profitHourDiv - a.profitHourDiv);
+}
+
+// The orders to place in game for one cycle: the game takes whole amounts on both sides
+// ("pay 10 c for 74", not "0.135 c each"). Tries lots from `max` units (what capital and market
+// allow per cycle) down to 80% of it and keeps the one whose rounding leaves the most profit.
+// Returns { units, pay (buy currency), get (sell currency), margin after rounding, profitDiv } or null.
+export function wholeOrder(m, max) {
+  const bp = m.live?.buy ?? m.buyPrice, sp = m.live?.sell ?? m.sellPrice;
+  if (!(bp > 0 && sp > 0 && max >= 1)) return null;
+  let best = null;
+  for (let n = max; n >= Math.max(1, Math.floor(max * 0.8)); n--) {
+    // Rounded so the orders fill: pay at least the market price, ask at most the market price.
+    const pay = Math.ceil(n * bp - 1e-9), get = Math.floor(n * sp + 1e-9);
+    if (pay < 1 || get < 1) continue;
+    // Paying more per unit or getting less moves the margin by that much.
+    const margin = (1 + m.margin) * (get / (n * sp)) / (pay / (n * bp)) - 1;
+    const profitDiv = margin * (pay / bp) * m.unitDiv; // pay / bp = what was paid, in item units at the market price
+    if (!best || profitDiv > best.profitDiv + 1e-12) best = { units: n, pay, get, margin, profitDiv };
+  }
+  return best;
 }
 
 // Median price of `want` in `have` units (have per want), from the hour averages in rows.
