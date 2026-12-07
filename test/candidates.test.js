@@ -116,3 +116,25 @@ test('by the book, a market that loses money or has no known spread is dropped',
   assert.equal(byProfitPerHour([m], { capitalDiv: 5, cycleHours: 1.5, returnBy: 'book', spreads: { 'chaos-divine': 0.18 } }).length, 0);
   assert.equal(byProfitPerHour([{ ...m, margin: 0.5 }], { capitalDiv: 5, cycleHours: 1.5, returnBy: 'book', spreads: {} }).length, 0);
 });
+
+test('a lot of N units: cycles needed, total profit, profit per hour and share of the market', () => {
+  // 1 div per unit, 100 div (= 100 units) traded per hour; 10% of it in 1h30 = 15 units per cycle.
+  const m = { buy: 'chaos', sell: 'divine', margin: 0.3, volDiv: 2400, of: 24, unitDiv: 1 };
+  const [r] = byProfitPerHour([m], { capitalDiv: 100, cycleHours: 1.5, qty: 40 });
+  assert.equal(r.units, 15);
+  assert.equal(r.lot.cycles, 3); // 15 + 15 + 10
+  assert.equal(r.lot.hours, 4.5);
+  assert.equal(r.lot.limit, 'market');
+  assert.ok(Math.abs(r.lot.profitDiv - 0.3 * 40) < 1e-9);
+  assert.ok(Math.abs(r.profitHourDiv - 12 / 4.5) < 1e-9);
+  assert.ok(Math.abs(r.lot.marketShare - 0.4) < 1e-9); // 40 of the 100 units traded per hour
+});
+
+test('a lot that fits one cycle takes one cycle; capital can be the limit too', () => {
+  const m = { buy: 'chaos', sell: 'divine', margin: 0.3, volDiv: 24000, of: 24, unitDiv: 1 };
+  const [one] = byProfitPerHour([m], { capitalDiv: 20, cycleHours: 1.5, qty: 5 });
+  assert.deepEqual([one.lot.cycles, one.lot.hours], [1, 1.5]);
+  assert.ok(Math.abs(one.profitHourDiv - 0.3 * 5 / 1.5) < 1e-9);
+  const [cap] = byProfitPerHour([m], { capitalDiv: 20, cycleHours: 1.5, qty: 50 });
+  assert.deepEqual([cap.lot.cycles, cap.lot.limit], [3, 'capital']); // 20 + 20 + 10
+});

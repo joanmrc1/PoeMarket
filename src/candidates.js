@@ -39,9 +39,12 @@ export function hourRates(rows) {
 // returnBy 'book': the last step (converting back to the buy currency) takes the order book
 // instead of waiting for an order. That pays the pair's whole hourly range (in game 05/12:
 // 10.59 c/div in the book vs 12.5 average, about the 18% range) and skips one of the 3 steps.
+// qty: a lot of that many units. It takes as many cycles as needed at the per-cycle turnover
+// above, so profit per hour is the lot's profit over that time. The margin itself doesn't change
+// with the lot: the data has no order book depth, so size only shows up as time and share.
 // shortcut: 10% is a guess, not measured; lower it if big orders stop filling.
 export const MAX_SHARE = 0.1;
-export function byProfitPerHour(list, { capitalDiv, cycleHours, returnBy = 'order', spreads = {} }) {
+export function byProfitPerHour(list, { capitalDiv, cycleHours, returnBy = 'order', spreads = {}, qty = 0 }) {
   const book = returnBy === 'book';
   const hours = book ? cycleHours * 2 / 3 : cycleHours;
   return list
@@ -50,13 +53,24 @@ export function byProfitPerHour(list, { capitalDiv, cycleHours, returnBy = 'orde
       const spread = spreads[[m.buy, m.sell].sort().join('-')];
       const adj = x => (!book || x == null ? x : spread == null ? NaN : (1 + x) / (1 + spread) - 1);
       const margin = adj(m.margin);
-      const budget = Math.min(capitalDiv, MAX_SHARE * (m.volDiv / m.of) * hours);
-      const units = Math.floor(budget / m.unitDiv);
+      const marketDiv = MAX_SHARE * (m.volDiv / m.of) * hours;
+      const units = Math.floor(Math.min(capitalDiv, marketDiv) / m.unitDiv);
       const turnoverDiv = units * m.unitDiv;
-      return {
+      const out = {
         ...m, orderMargin: m.margin, margin, lowMargin: adj(m.lowMargin), lastMargin: adj(m.lastMargin),
         units, turnoverDiv, profitHourDiv: margin * turnoverDiv / hours,
       };
+      if (qty > 0 && units > 0) {
+        const cycles = Math.ceil(qty / units);
+        const profitDiv = margin * qty * m.unitDiv;
+        out.lot = {
+          qty, cycles, hours: cycles * hours, profitDiv, costDiv: Math.min(qty, units) * m.unitDiv,
+          limit: capitalDiv <= marketDiv ? 'capital' : 'market',
+          marketShare: qty / ((m.volDiv / m.of) / m.unitDiv), // of the units traded per hour
+        };
+        out.profitHourDiv = profitDiv / out.lot.hours;
+      }
+      return out;
     })
     .filter(m => m.units > 0 && m.margin > 0)
     .sort((a, b) => b.profitHourDiv - a.profitHourDiv);

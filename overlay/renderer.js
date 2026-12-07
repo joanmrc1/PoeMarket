@@ -3,7 +3,7 @@ const $ = sel => document.querySelector(sel);
 const $$ = sel => [...document.querySelectorAll(sel)];
 let game = localStorage.getItem('game') ?? 'poe2';
 let league = localStorage.getItem(`league:${game}`);
-let rate = null; // chaos per divine, latest collected
+let rate = null; // chaos per divine, from the latest GGG hour (Mercados)
 
 // Below 1 divine, chaos reads better (when we know the rate).
 function price(div, chaosPerDiv = rate) {
@@ -40,7 +40,7 @@ function renderLeagues(list) {
   $('#leagues').replaceChildren(...list.map(name => el('button', {
     textContent: name,
     className: 'chip' + (name === league ? ' active' : ''),
-    onclick: () => { league = name; localStorage.setItem(`league:${game}`, name); clearForm(); refresh(); },
+    onclick: () => { league = name; localStorage.setItem(`league:${game}`, name); refresh(); },
   })));
 }
 
@@ -60,7 +60,6 @@ function setGame(g) {
   game = g;
   localStorage.setItem('game', g);
   league = localStorage.getItem(`league:${g}`);
-  clearForm();
   resetFlip(); // each game trades in its own currencies
   renderGames();
   refresh();
@@ -87,8 +86,7 @@ function renderDrops({ lastRun, lastTs, drops, minDropPct }) {
     return;
   }
   $('#drops').replaceChildren(table(['Item', 'Atual', 'Média 6h', 'Queda', 'Vol.'], drops.map(d => ({
-    title: `${d.type} · clique para registrar uma compra`,
-    onclick: () => { fillForm('buy', d); showTab('trades'); },
+    title: d.type,
     cells: [
       [d.item_name, 'name'],
       [price(d.price_div, d.chaos_per_div), 'num'],
@@ -99,52 +97,7 @@ function renderDrops({ lastRun, lastTs, drops, minDropPct }) {
   }))));
 }
 
-// ---- Trades form (no keyboard: the overlay never takes focus from the game) ----
-
-const form = { side: 'buy', currency: 'chaos', item: null, field: 'qty', qty: '', price: '' };
-
-function renderForm() {
-  for (const b of $$('#side button')) b.classList.toggle('active', b.dataset.v === form.side);
-  for (const b of $$('#currency button')) b.classList.toggle('active', b.dataset.v === form.currency);
-  for (const f of $$('.field')) {
-    f.textContent = form[f.dataset.field];
-    f.classList.toggle('active', f.dataset.field === form.field);
-  }
-  $('#item').textContent = form.item?.item_name ?? 'Clique numa oportunidade ou numa linha abaixo';
-  $('#item').classList.toggle('dim', !form.item);
-}
-
-function setMsg(text, ok) {
-  $('#msg').textContent = text;
-  $('#msg').className = 'msg ' + (ok ? 'ok' : 'err');
-}
-
-function fillForm(side, item) {
-  form.side = side;
-  form.item = { item_id: item.item_id, item_name: item.item_name };
-  form.qty = '';
-  form.field = 'qty';
-  if (item.price_div) {
-    const chaos = rate ?? item.chaos_per_div;
-    form.currency = item.price_div < 1 && chaos ? 'chaos' : 'divine';
-    form.price = String(+(form.currency === 'chaos' ? item.price_div * chaos : item.price_div).toPrecision(3));
-  } else {
-    form.price = '';
-  }
-  setMsg('', true);
-  renderForm();
-}
-
-function clearForm() {
-  Object.assign(form, { item: null, qty: '', price: '', field: 'qty' });
-  setMsg('', true);
-  renderForm();
-}
-
-for (const b of $$('#side button, #currency button')) {
-  b.onclick = () => { form[b.parentElement.id] = b.dataset.v; renderForm(); };
-}
-for (const f of $$('.field')) f.onclick = () => { form.field = f.dataset.field; renderForm(); };
+// ---- On-screen keypads (no keyboard: the overlay never takes focus from the game) ----
 
 // One on-screen key applied to a field value. Decimals only where they make sense.
 function keyInput(v, k, decimal) {
@@ -152,58 +105,20 @@ function keyInput(v, k, decimal) {
   if (k === 'clear') return '';
   if (k === '.') return decimal && !v.includes('.') ? (v || '0') + '.' : v;
   if (v.length >= 9) return v;
-  return v === '0' ? k : v + k;
+  return v === '0' || v === '' ? k.replace(/^0+(?=\d)/, '') : v + k;
 }
 
-// Both keypads share the keys; data-target says which form they type into.
+// The keypads share the keys; data-target says which field they type into.
 for (const key of $$('.keypad button:not([id])')) {
   key.onclick = () => {
     const k = key.dataset.k ?? key.textContent;
-    if (key.closest('.keypad').dataset.target === 'flip') {
-      flip[flip.field] = keyInput(flip[flip.field], k, true);
-      return updateFlip();
+    if (key.closest('.keypad').dataset.target === 'markets') {
+      marketOpts.qty = keyInput(marketOpts.qty, k, false);
+      return onQtyChange();
     }
-    form[form.field] = keyInput(form[form.field], k, form.field === 'price');
-    renderForm();
+    flip[flip.field] = keyInput(flip[flip.field], k, true);
+    updateFlip();
   };
-}
-
-$('#submit').onclick = async () => {
-  if (!form.item) return setMsg('Escolha um item primeiro.');
-  const trade = { game, league, ...form.item, side: form.side, qty: Number(form.qty), price: Number(form.price), currency: form.currency };
-  try {
-    await window.poe.record(trade);
-    setMsg(`${form.side === 'buy' ? 'Compra' : 'Venda'} registrada: ${trade.qty}× ${trade.item_name} a ${trade.price} ${trade.currency}.`, true);
-    form.qty = '';
-    renderForm();
-    refreshPositions();
-  } catch (e) {
-    setMsg(e.message.replace(/^Error invoking remote method '\w+': (Error: )?/, ''));
-  }
-};
-
-// ---- Profit per item ----
-
-function renderPositions(list) {
-  if (!list.length) {
-    $('#positions').replaceChildren(el('p', { className: 'empty', textContent: 'Nenhuma operação registrada nesta liga.' }));
-    return;
-  }
-  const total = list.reduce((s, p) => s + p.realized_div, 0);
-  $('#positions').replaceChildren(
-    table(['Item', 'Estoque', 'Custo médio', 'Atual', 'Lucro'], list.map(p => ({
-      title: p.stock ? 'Clique para registrar uma venda' : '',
-      onclick: p.stock ? () => fillForm('sell', p) : null,
-      cells: [
-        [p.item_name, 'name'],
-        [String(p.stock), 'num'],
-        [p.stock ? price(p.avg_cost_div) : '-', 'num dim'],
-        [p.price_div ? price(p.price_div) : '-', 'num dim'],
-        [signed(p.realized_div), 'num ' + (p.realized_div >= 0 ? 'drop' : 'loss')],
-      ],
-    }))),
-    el('p', { className: 'total' }, ['Lucro realizado: ', el('b', { textContent: signed(total), className: total >= 0 ? 'drop' : 'loss' })]),
-  );
 }
 
 // ---- Flip calculator: buy in one currency, sell in the same or another ----
@@ -274,6 +189,7 @@ const marketOpts = {
   capitalDiv: Number(localStorage.getItem('marketCapital') ?? 20),
   cycleHours: Number(localStorage.getItem('marketCycle') ?? 1.5), // measured in game 05/12
   returnBy: localStorage.getItem('marketReturn') ?? 'order', // convert back with an order or from the book
+  qty: localStorage.getItem('marketQty') ?? '', // units in the lot; empty = one cycle of what capital and market allow
 };
 const MARKET_TOGGLES = { '#markets-hours': ['hours', 'marketHours'], '#markets-capital': ['capitalDiv', 'marketCapital'], '#markets-cycle': ['cycleHours', 'marketCycle'], '#markets-return': ['returnBy', 'marketReturn'] };
 const toggleValue = v => (Number.isNaN(Number(v)) ? v : Number(v));
@@ -310,10 +226,31 @@ function trend(m) {
   return { arrow: '', text };
 }
 
+// "45min", "4h30", "2.5 d"
+function duration(h) {
+  if (h >= 24) return `${fmt(h / 24)} d`;
+  const min = Math.round(h * 60);
+  if (min < 60) return `${min}min`;
+  return `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, '0') : ''}`;
+}
+
+// A lot bigger than everything the market trades in an hour will likely move the price.
+function lotText(m) {
+  const { qty, cycles, hours, profitDiv, costDiv, limit, marketShare } = m.lot;
+  return ` · lote de ${qty} un. = ${fmt(qty * m.unitDiv)} div: ${cycles} ciclo${cycles > 1 ? 's' : ''} de até ${m.units} un.`
+    + ` (limite: ${limit === 'capital' ? 'seu capital' : '10% do mercado'}), ${duration(hours)}`
+    + ` · lucro ${price(profitDiv)}, ${price(m.profitHourDiv)}/h · precisa de ${price(costDiv)} por ciclo`
+    + ` · o lote é ${pct(marketShare)} do que o mercado troca por hora`
+    + (marketShare > 1 ? ' ⚠ mais que o mercado inteiro numa hora: o preço provavelmente cede' : '');
+}
+
 function renderMarkets({ lastHour, rates, spreads = {}, list }) {
   for (const [sel, [key]] of Object.entries(MARKET_TOGGLES)) {
     for (const b of $$(`${sel} button`)) b.classList.toggle('active', toggleValue(b.dataset.v) === marketOpts[key]);
   }
+  $('#markets-qty').textContent = marketOpts.qty || 'auto';
+  $('#markets-qty').classList.toggle('dim', !marketOpts.qty);
+  if (rates?.chaos) rate = rates.chaos;
   if (!lastHour) {
     $('#markets-status').textContent = 'Sem dados da GGG nesta liga ainda.';
     $('#markets-note').textContent = '';
@@ -333,14 +270,17 @@ function renderMarkets({ lastHour, rates, spreads = {}, list }) {
     return;
   }
   const book = marketOpts.returnBy === 'book';
-  $('#markets').replaceChildren(table(['Item', 'Compra', 'Vende', book ? 'C/ livro' : 'C/ ordens', 'Horas', 'Lucro/h'], list.map(m => {
+  const lot = list.some(m => m.lot);
+  const headers = ['Item', 'Compra', 'Vende', book ? 'C/ livro' : 'C/ ordens', 'Horas', ...(lot ? ['Lucro', 'Tempo'] : ['Lucro/h'])];
+  $('#markets').replaceChildren(table(headers, list.map(m => {
     const t = trend(m);
     const spread = spreads[pairKey(m.buy, m.sell)];
     return {
       title: `${m.name} · margem ≥5% em ${m.hitHours} de ${m.hours} horas com troca nas duas moedas (de ${m.of})`
         + ` · no pior quarto das horas ${signedPct(m.lowMargin)} · ${t.text}`
         + (book ? ` · c/ ordens ${signedPct(m.orderMargin)}, menos a faixa ${CUR[m.sell]}↔${CUR[m.buy]} de ${pct(spread)}` : '')
-        + ` · volume ${fmt(m.volDiv / m.of * 24)} div/dia · por ciclo: ${m.units} un. = ${fmt(m.turnoverDiv)} div`
+        + ` · volume ${fmt(m.volDiv / m.of * 24)} div/dia`
+        + (m.lot ? lotText(m) : ` · por ciclo: ${m.units} un. = ${fmt(m.turnoverDiv)} div`)
         + ' · clique para abrir no Flip',
       onclick: () => flipFrom(m),
       cells: [
@@ -349,7 +289,9 @@ function renderMarkets({ lastHour, rates, spreads = {}, list }) {
         [priceText(m.sellPrice, m.sell), 'num'],
         [signedPct(m.margin) + t.arrow, 'num drop'],
         [`${m.hitHours}/${m.hours}`, 'num'],
-        [price(m.profitHourDiv), 'num'],
+        ...(m.lot
+          ? [[price(m.lot.profitDiv), 'num'], [(m.lot.marketShare > 1 ? '⚠ ' : '') + duration(m.lot.hours), 'num']]
+          : [[price(m.profitHourDiv), 'num']]),
       ],
     };
   })));
@@ -361,24 +303,29 @@ for (const [sel, [key, storeKey]] of Object.entries(MARKET_TOGGLES)) {
   }
 }
 
+// Qtd: tapping the field opens its keypad, OK closes it. Each key re-ranks the list.
+$('#markets-qty').onclick = () => { $('[data-target=markets]').hidden = !$('[data-target=markets]').hidden; };
+$('#markets-qty-ok').onclick = () => { $('[data-target=markets]').hidden = true; };
+function onQtyChange() {
+  localStorage.setItem('marketQty', marketOpts.qty);
+  refreshMarkets();
+}
+
+let marketsSeq = 0;
 async function refreshMarkets() {
-  if (league) renderMarkets(await window.poe.markets(game, league, marketOpts));
+  if (!league) return;
+  // Answers can arrive out of order while typing a quantity, so only the latest one is shown.
+  const seq = ++marketsSeq;
+  const res = await window.poe.markets(game, league, { ...marketOpts, qty: Number(marketOpts.qty) || 0 });
+  if (seq === marketsSeq) renderMarkets(res);
 }
 
 // ---- Refresh ----
-
-async function refreshPositions() {
-  if (!league) return;
-  const res = await window.poe.positions(game, league);
-  rate = res.chaos_per_div;
-  renderPositions(res.positions);
-}
 
 async function refresh() {
   try {
     renderLeagues(await window.poe.leagues(game));
     if (!league) return;
-    await refreshPositions();
     renderDrops(await window.poe.drops(game, league));
     await updateFlip(); // rates may have changed
     await refreshMarkets();
@@ -387,7 +334,6 @@ async function refresh() {
   }
 }
 
-renderForm();
 resetFlip();
 renderFlip();
 renderGames();

@@ -77,9 +77,6 @@ tr.clickable { cursor: pointer; }
 
 .form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .row { display: flex; align-items: center; gap: 10px; }
-.item { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.item.dim { font-weight: normal; }
-label { display: flex; align-items: center; gap: 6px; font-size: 12px; opacity: 0.9; }
 
 .toggle { display: flex; border: 1px solid rgba(200, 170, 110, 0.35); border-radius: 4px; overflow: hidden; }
 .toggle button {
@@ -102,12 +99,10 @@ label { display: flex; align-items: center; gap: 6px; font-size: 12px; opacity: 
 }
 .keypad button:hover { background: rgba(200, 170, 110, 0.2); }
 .keypad .wide { grid-column: span 2; }
-.keypad .submit { background: rgba(200, 170, 110, 0.35); font-weight: 600; }
+.keypad[hidden] { display: none; }
 
 .msg { min-height: 1.2em; margin: 0; font-size: 12px; }
-.msg.ok { color: #7fc97f; }
 .msg.err { color: #e07a5f; }
-.total { text-align: right; margin: 8px 4px 0; }
 
 .flip-row { gap: 6px; }
 .flip-side { width: 52px; font-size: 12px; opacity: 0.9; }
@@ -120,6 +115,10 @@ label { display: flex; align-items: center; gap: 6px; font-size: 12px; opacity: 
 .markets-opts { margin-top: 6px; gap: 6px; flex-wrap: wrap; }
 .markets-opts .opt { display: inline-flex; align-items: center; gap: 6px; }
 .markets-opts .toggle button { padding: 3px 7px; white-space: nowrap; }
+#markets-qty { min-width: 40px; padding: 2px 6px; font-size: 12px; }
+#markets-qty.dim { opacity: 0.5; }
+.keypad[data-target=markets] { margin-top: 6px; }
+.keypad #markets-qty-ok { background: rgba(200, 170, 110, 0.35); font-weight: 600; }
 /* Six columns in a 460 px window: tighter cells, shorter names (the full name is in the tooltip row). */
 #markets td, #markets th { padding: 4px 3px; }
 #markets td { font-size: 12px; }

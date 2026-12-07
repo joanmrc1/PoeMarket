@@ -22,7 +22,7 @@ export function openDb(file = 'data/poemarket.db') {
       chaos_per_div REAL,              -- divine->chaos rate at that moment
       season_day    INTEGER            -- filled by T4
     );
-    -- Written only by the overlay (src/trades.js).
+    -- Trades logged by the old Operações tab (removed 07/12). Kept so the logged history isn't lost.
     CREATE TABLE IF NOT EXISTS trades (
       id            INTEGER PRIMARY KEY,
       ts            TEXT NOT NULL,     -- ISO 8601 UTC

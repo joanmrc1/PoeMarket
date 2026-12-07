@@ -7,7 +7,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { openDb, currentRate } from '../src/db.js';
 import { collectOnce, seasonLeagues } from '../src/collector.js';
 import { leagues, currentDrops } from '../src/drops.js';
-import { recordTrade, positions } from '../src/trades.js';
 import { detectGame } from '../src/games.js';
 
 const load = f => JSON.parse(readFileSync(new URL(`./fixtures/${f}`, import.meta.url)));
@@ -47,16 +46,6 @@ test('the same league name in both games is kept apart', async () => {
   assert.deepEqual(leagues(db, 'poe1'), ['Standard']);
   assert.notEqual(currentRate(db, 'Standard', 'poe1'), currentRate(db, 'Standard', 'poe2'));
   assert.equal(currentDrops(db, 'Standard', new Date(), { game: 'poe1' }).drops.every(d => d.game === 'poe1'), true);
-});
-
-test('trades of one game do not show up in the other', () => {
-  const db = openDb(':memory:');
-  const t = { league: 'Standard', item_id: 'x', item_name: 'x', side: 'buy', qty: 1, price: 1, currency: 'chaos', chaos_per_div: 100 };
-  recordTrade(db, { ...t, game: 'poe1' });
-  assert.equal(positions(db, 'Standard', 'poe1').length, 1);
-  assert.equal(positions(db, 'Standard', 'poe2').length, 0);
-  // Selling in poe2 must not see the poe1 stock.
-  assert.throws(() => recordTrade(db, { ...t, side: 'sell', game: 'poe2' }), /estoque/);
 });
 
 test('an existing database is migrated and its rows become poe2', () => {

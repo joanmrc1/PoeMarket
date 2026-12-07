@@ -191,3 +191,18 @@ ciclo é menor que a margem mostrada. É preciso conferir no jogo antes de girar
       abaixo da mediana. Sem seta quando o item não foi trocado nas duas moedas na última hora.
 - [x] A tabela de 6 colunas cabe nos 460 px do overlay (conferido com print nos dois modos).
 - [x] Os testes passam. (07/12: 64/64.)
+
+### Quantidade do lote e fim da aba Operações (07/12)
+
+- [x] **Qtd** ao lado do Capital, digitada no teclado na tela (abre ao tocar no campo, fecha no OK).
+      Vazio = "auto", que é o comportamento anterior (um ciclo do que o capital e o mercado deixam).
+- [x] Com Qtd, cada mercado mostra o **Lucro** do lote e o **Tempo** para girá-lo. O lote leva quantos
+      ciclos forem precisos, cada um com até o que o capital e os 10% do mercado deixam, e a lista é
+      ordenada por lucro ÷ tempo. O tooltip mostra os ciclos, o limite (capital ou mercado), o capital
+      por ciclo e quanto o lote representa do que o mercado troca por hora. ⚠ quando passa de 100%.
+      (07/12, 20 div de capital, 30 Fracturing: 10 ciclos de 3 un., 15h, +61 div, 74% do mercado/h.)
+- [x] **A margem não muda com a quantidade:** os dados da GGG não têm a profundidade do livro. O tamanho
+      aparece como tempo e fatia do mercado.
+- [x] Aba **Operações** removida a pedido do usuário (o foco passa a ser o flip). Saíram a tela,
+      `src/trades.js` e os testes dela. A tabela `trades` continua no banco com o histórico.
+- [x] Os testes passam. (07/12: 58/58, já sem os 8 testes de Operações.)

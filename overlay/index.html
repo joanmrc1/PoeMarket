@@ -17,7 +17,6 @@
   </header>
   <nav class="tabs">
     <button class="tab active" data-tab="drops">Oportunidades</button>
-    <button class="tab" data-tab="trades">Operações</button>
     <button class="tab" data-tab="flip">Flip</button>
     <button class="tab" data-tab="markets">Mercados</button>
   </nav>
@@ -26,33 +25,6 @@
       <div id="leagues" class="chips"></div>
       <p id="status" class="status"></p>
       <div id="drops"></div>
-    </section>
-    <section id="tab-trades" hidden>
-      <div class="form">
-        <div class="row">
-          <div class="toggle" id="side">
-            <button data-v="buy" class="active">Comprar</button>
-            <button data-v="sell">Vender</button>
-          </div>
-          <span id="item" class="item">Clique numa oportunidade ou numa linha abaixo</span>
-        </div>
-        <div class="row">
-          <label>Qtd <span class="field active" data-field="qty"></span></label>
-          <label>Preço un. <span class="field" data-field="price"></span></label>
-          <div class="toggle" id="currency">
-            <button data-v="chaos" class="active">chaos</button>
-            <button data-v="divine">div</button>
-          </div>
-        </div>
-        <div class="keypad" data-target="trade">
-          <button>7</button><button>8</button><button>9</button><button data-k="back">⌫</button>
-          <button>4</button><button>5</button><button>6</button><button data-k="clear">C</button>
-          <button>1</button><button>2</button><button>3</button><button>.</button>
-          <button class="wide">0</button><button class="wide submit" id="submit">Registrar</button>
-        </div>
-        <p id="msg" class="msg"></p>
-      </div>
-      <div id="positions"></div>
     </section>
     <section id="tab-flip" hidden>
       <div class="form">
@@ -96,6 +68,8 @@
           <span class="toggle" id="markets-capital">
             <button data-v="5">5 div</button><button data-v="20">20 div</button><button data-v="100">100 div</button>
           </span></span>
+        <span class="opt" title="Quantas unidades você quer girar. Vazio: o que o capital e o mercado deixam num ciclo"><span class="dim small">Qtd</span>
+          <span class="field" id="markets-qty"></span></span>
         <span class="opt"><span class="dim small">Ciclo</span>
           <span class="toggle" id="markets-cycle">
             <button data-v="1">1h</button><button data-v="1.5">1h30</button><button data-v="3">3h</button>
@@ -104,6 +78,12 @@
           <span class="toggle" id="markets-return">
             <button data-v="order">ordem</button><button data-v="book">livro</button>
           </span></span>
+      </div>
+      <div class="keypad" data-target="markets" hidden>
+        <button>7</button><button>8</button><button>9</button><button data-k="back">⌫</button>
+        <button>4</button><button>5</button><button>6</button><button data-k="clear">C</button>
+        <button>1</button><button>2</button><button>3</button><button id="markets-qty-ok">OK</button>
+        <button class="wide">0</button><button class="wide">00</button>
       </div>
       <p id="markets-status" class="status"></p>
       <p id="markets-note" class="status note"></p>
