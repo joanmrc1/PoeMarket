@@ -106,6 +106,8 @@ export function withBook(list, quote, rates) {
     const buy = legs.buy ?? m.buyPrice, sell = legs.sell ?? m.sellPrice;
     const conv = legs.convOrder ?? rates[m.buy] / rates[m.sell];
     const ts = [q1, q2, q3].filter(Boolean).map(q => q.ts).sort()[0];
+    // Same sanity bound as the GGG margins: above it, a read went wrong; keep the GGG numbers.
+    if ((sell * conv) / buy - 1 > MAX_MARGIN) return m;
     return {
       ...m,
       live: {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { locatePanel, parseBook, parseRatio, parseStock, resolveName, quoteOf } from '../src/book.js';
+import { locatePanel, parseBook, parseRatio, parseStock, resolveName, quoteOf, usableRead } from '../src/book.js';
 
 // OCR output (src/ocr.ps1) of two in-game screenshots at 1920x1080, 07/12: the whole screen at 1x,
 // then the panel's tables at 2x and 3x and its top at 2x. PowerShell writes a BOM.
@@ -127,4 +127,26 @@ test('popup higher on the panel: names still found, 2 of 3 passes decide a dispu
   assert.deepEqual(stocks(b.available), [90, 1184, 1412, 315, 1640, 36201]);
   assert.deepEqual(prices(b.competing), [10.14, 10.14, 10.01, 10, 9.98, 9.98]);
   assert.deepEqual(stocks(b.competing), [3763, 375, 2632, 55930, 449, 184806]); // "379" at 2x outvoted
+});
+
+// Preserved Cranium for chaos (07/12, 14:14): the names and market ratio (1 : 230) already
+// changed, the order list still showed the reversed pair (151 : 1 ...).
+test('an order list left over from the previous pair is flagged, and such reads are not used', () => {
+  const b = parseBook(fixture('stale').passes.slice(1));
+  assert.equal(b.wantName, 'Preserved Cranium');
+  assert.deepEqual(b.market, { want: 1, have: 230 });
+  assert.equal(b.stale, true);
+  assert.equal(usableRead(b), false);
+  // A read saved before the flag existed is checked again from its numbers.
+  const { stale, ...old } = b;
+  assert.equal(usableRead(old), false);
+  assert.equal(usableRead(parseBook(fixture('div-high').passes.slice(1))), true);
+});
+
+test('a read whose best bid is above its best ask is not used', () => {
+
+  const b = parseBook(div.passes.slice(1));
+  // Same book with the first competing row read as "1 : 1030" (the ".", lost).
+  const bad = { market: b.market, available: b.available, competing: [{ price: 1030 }, ...b.competing.slice(1)] };
+  assert.equal(usableRead(bad), false); // best bid above best ask
 });

@@ -12,7 +12,7 @@ import { detectGame } from '../src/games.js';
 import { perDivine, flipResult } from '../src/flip.js';
 import { candidates, hourRates, baseSpreads, byProfitPerHour, pairMedian, withBook } from '../src/candidates.js';
 import { namesOf, fallbackName } from '../src/names.js';
-import { locatePanel, parseBook, resolveName, quoteOf } from '../src/book.js';
+import { locatePanel, parseBook, resolveName, quoteOf, usableRead } from '../src/book.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const db = openDb(process.env.POEMARKET_DB ?? path.join(here, '..', 'data', 'poemarket.db'));
@@ -38,7 +38,7 @@ const BOOK_FRESH_MS = 60 * 60_000;
 function recentReads(game, league) {
   const since = new Date(Date.now() - BOOK_FRESH_MS).toISOString();
   return db.prepare('SELECT * FROM book_reads WHERE game = ? AND league = ? AND ts >= ? ORDER BY ts DESC').all(game, league, since)
-    .map(r => ({ ...JSON.parse(r.book), want: r.want, have: r.have, ts: r.ts }));
+    .map(r => ({ ...JSON.parse(r.book), want: r.want, have: r.have, ts: r.ts })).filter(usableRead);
 }
 
 // Candidate markets from the GGG hourly digests of the last `hours` hours.
@@ -112,11 +112,14 @@ async function readBook() {
     const where = locatePanel((await ocr(file)).passes[0].words);
     if (!where) throw new Error('Não achei o livro na tela. Abra o Currency Exchange com a lista de ordens (Available / Competing Trades) aparecendo.');
     const book = parseBook((await ocr(file, where.passes)).passes);
+    // Without the market ratio a list left over from the previous item cannot be told apart.
+    if (!book.market) throw new Error('Não consegui ler o Market Ratio no topo do painel. Aperte F2 de novo.');
+    if (book.stale) throw new Error('A lista de ordens ainda é do item anterior (o jogo atualiza ela depois dos nomes). Espere ela mudar e aperte F2 de novo.');
     const names = namesFor(game);
     const want = resolveName(book.wantName, names), have = resolveName(book.haveName, names);
     if (!want || !have) throw new Error(`Não reconheci os itens ("${book.wantName ?? '?'}" / "${book.haveName ?? '?'}").`);
     const ts = new Date().toISOString();
-    const { wantName, haveName, ...rest } = book;
+    const { wantName, haveName, stale, ...rest } = book;
     db.prepare('INSERT INTO book_reads (game, league, ts, want, have, book) VALUES (?, ?, ?, ?, ?, ?)')
       .run(game, league, ts, want, have, JSON.stringify(rest));
     // GGG median of the last 24h for the same pair, to compare.

@@ -154,6 +154,21 @@ export function parseBook(passes) {
       tables[table].push({ row, ratio, price: ratio && price(ratio), stock, rest: seen.some(r => r.rest) });
     }
   }
+  // The market ratio is the best available order. When the item changes, the game shows the new
+  // names (and market ratio) at once but the order list a moment later: a first row far from the
+  // market ratio is the previous pair's list.
+  const mk = market && price(market);
+  const first = tables.available[0]?.price;
+  const stale = !!(mk && first && Math.abs(first / mk - 1) > 0.25);
+  // Otherwise a price 4x away from the market is a misread ("1 : 10.30" read as "1030").
+  if (mk && !stale) {
+    for (const r of [...tables.available, ...tables.competing]) {
+      if (r.price != null && (r.price > mk * 4 || r.price < mk / 4)) {
+        issues.push(`${tables.available.includes(r) ? 'available' : 'competing'} linha ${r.row}: longe do market ratio, descartada`);
+        Object.assign(r, { ratio: null, price: null });
+      }
+    }
+  }
   // The book's order: available gets more expensive going down, competing cheaper. A price that
   // breaks it was misread; drop it rather than trust it.
   for (const [table, dir] of [['available', 1], ['competing', -1]]) {
@@ -170,7 +185,16 @@ export function parseBook(passes) {
   }
   const ask = tables.available.find(r => r.price != null), bid = tables.competing.find(r => r.price != null);
   if (ask && bid && ask.price < bid.price - 1e-9) issues.push('o melhor disponível está abaixo do melhor concorrente');
-  return { wantName: top.wantName ?? null, haveName: top.haveName ?? null, market, ...tables, issues };
+  return { wantName: top.wantName ?? null, haveName: top.haveName ?? null, market, ...tables, issues, stale };
+}
+
+// A stored read is usable when its order list belongs to its pair (reads saved before the check
+// existed carry no flag, so it is worked out again), and whose best bid is not above its best ask.
+export function usableRead(book) {
+  const mk = book.market && price(book.market);
+  const first = book.available?.[0]?.price;
+  const ask = book.available?.find(r => r.price != null)?.price, bid = book.competing?.find(r => r.price != null)?.price;
+  return !book.stale && !(mk && first && Math.abs(first / mk - 1) > 0.25) && !(ask && bid && ask < bid);
 }
 
 // OCR'd item name -> GGG id. names: Map(id -> name), ideally only traded items. Exact match first,

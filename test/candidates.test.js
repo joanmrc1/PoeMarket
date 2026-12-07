@@ -158,6 +158,9 @@ test('books read on screen re-price a market; steps without a read keep the GGG 
   // No read of the item's own book (none at all, or only the conversion): untouched.
   assert.equal(withBook([m], () => null, {})[0], m);
   assert.equal(withBook([m], (i, c) => (i === DIV ? books[`${i}|${c}`] : null), {})[0], m);
+  // A read that would give more than +100% went wrong (07/12: a reversed list, 0.0043 c per item).
+  const wild = { ...books, [`${FRAC}|${C}`]: { bid: 0.0043, ask: 0.0066, ts: 't1' } };
+  assert.equal(withBook([m], (i, c) => wild[`${i}|${c}`] ?? null, { divine: 1, chaos: 11.7 })[0], m);
 });
 
 test('a re-priced market that lost its margin stays in the list, at the bottom', () => {
