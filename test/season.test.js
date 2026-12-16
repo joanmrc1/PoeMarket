@@ -17,8 +17,8 @@ test('a new season league shows up as soon as poe.ninja lists it', () => {
 });
 
 // PoE2 1.0 league announced for 11/12/2026; the HC name follows the current "HC <league>" pattern.
-test('the 11/12 league "Conquerors of Wraeclast" is collected, its HC version is not', () => {
-  const next = [{ id: 'Conquerors of Wraeclast' }, { id: 'HC Conquerors of Wraeclast' }, { id: 'Standard' }, { id: 'Hardcore' }];
+test('the 11/12 league "Conquerors of Wraeclast" is collected, its HC version and permanent Early Access are not', () => {
+  const next = [{ id: 'Conquerors of Wraeclast' }, { id: 'HC Conquerors of Wraeclast' }, { id: 'Standard' }, { id: 'Hardcore' }, { id: 'Early Access' }, { id: 'HC Early Access' }];
   assert.deepEqual(seasonLeagues(next), ['Conquerors of Wraeclast']);
 });
 

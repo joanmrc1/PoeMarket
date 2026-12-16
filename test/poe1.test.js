@@ -39,13 +39,13 @@ test('a second identical PoE1 collection saves nothing', async () => {
 
 test('the same league name in both games is kept apart', async () => {
   const db = openDb(':memory:');
-  const a = await collectOnce({ db, game: 'poe2', league: 'Standard', types: ['Currency'], fetch: async () => structuredClone(poe2) });
-  const b = await collectOnce({ db, game: 'poe1', league: 'Standard', types: ['Currency'], fetch: async () => structuredClone(poe1) });
+  const a = await collectOnce({ db, game: 'poe2', league: 'Same Name', types: ['Currency'], fetch: async () => structuredClone(poe2) });
+  const b = await collectOnce({ db, game: 'poe1', league: 'Same Name', types: ['Currency'], fetch: async () => structuredClone(poe1) });
   assert.equal(a.saved, poe2.lines.length);
   assert.equal(b.saved, poe1.lines.length);
-  assert.deepEqual(leagues(db, 'poe1'), ['Standard']);
-  assert.notEqual(currentRate(db, 'Standard', 'poe1'), currentRate(db, 'Standard', 'poe2'));
-  assert.equal(currentDrops(db, 'Standard', new Date(), { game: 'poe1' }).drops.every(d => d.game === 'poe1'), true);
+  assert.deepEqual(leagues(db, 'poe1'), ['Same Name']);
+  assert.notEqual(currentRate(db, 'Same Name', 'poe1'), currentRate(db, 'Same Name', 'poe2'));
+  assert.equal(currentDrops(db, 'Same Name', new Date(), { game: 'poe1' }).drops.every(d => d.game === 'poe1'), true);
 });
 
 test('an existing database is migrated and its rows become poe2', () => {

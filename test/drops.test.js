@@ -50,3 +50,16 @@ test('currentDrops returns the league drops and its last collection time', async
   assert.equal(res.lastTs, h(0.5));
   assert.deepEqual(res.drops.map(d => d.item_id), ['big']);
 });
+
+test('leagues lists season leagues still collected, not permanent or ended ones', async () => {
+  const { leagues } = await import('../src/drops.js');
+  const db = openDb(':memory:');
+  insertPrices(db, [
+    { ...row('a', h(1), 1), league: 'New Season' },
+    { ...row('a', h(1), 1), league: 'Early Access' },
+    { ...row('a', h(1), 1), league: 'Standard' },
+    { ...row('a', h(47), 1), league: 'Two Days' },     // within 2 days of the newest reading
+    { ...row('a', h(6 * 24), 1), league: 'Old Season' }, // ended last week
+  ]);
+  assert.deepEqual(leagues(db), ['New Season', 'Two Days']);
+});

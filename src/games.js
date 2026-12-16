@@ -1,5 +1,6 @@
 // Softcore trade leagues of the current season: no permanent, hardcore, SSF, Ruthless or private "(PL123)" leagues.
-export const isSeasonLeague = name => !/^(Standard|Hardcore)$|^(HC|Hardcore) |SSF|Ruthless|\(PL\d+\)/i.test(name);
+// "Early Access" is PoE2's permanent league since the 1.0 season (11/12/2026).
+export const isSeasonLeague = name => !/^(Standard|Hardcore|Early Access)$|^(HC|Hardcore) |SSF|Ruthless|\(PL\d+\)/i.test(name);
 
 // Which game is running, from the executable paths of the running processes.
 // The process name is not enough: PoE2 on Steam runs as PathOfExileSteam.exe, a name PoE1 also uses.

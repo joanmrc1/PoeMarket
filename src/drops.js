@@ -1,4 +1,5 @@
 import { openDb, GAMES } from './db.js';
+import { isSeasonLeague } from './games.js';
 
 export const CONFIG = {
   windowHours: 6,
@@ -54,8 +55,13 @@ export function windowReadings(db, league, startIso, game = 'poe2') {
   `).all({ game, league, start: startIso });
 }
 
+// Season leagues still being collected: last reading at most STALE_DAYS before the game's newest one.
+// Measured against the newest reading, not the clock, so a stopped collector does not empty the list.
+export const STALE_DAYS = 2;
 export function leagues(db, game = 'poe2') {
-  return db.prepare('SELECT DISTINCT league FROM prices WHERE game = ? ORDER BY league').all(game).map(r => r.league);
+  const rows = db.prepare('SELECT league, MAX(ts) AS last FROM prices WHERE game = ? GROUP BY league ORDER BY league').all(game);
+  const newest = Math.max(...rows.map(r => Date.parse(r.last)));
+  return rows.filter(r => isSeasonLeague(r.league) && newest - Date.parse(r.last) <= STALE_DAYS * 86_400_000).map(r => r.league);
 }
 
 // What `npm run drops` and the overlay show for one league.
