@@ -159,7 +159,7 @@ function lastRun(game, league) {
   }
 }
 const HOTKEY = 'CommandOrControl+Shift+M';
-const BOOK_KEYS = ['F2', 'Alt+F2'];
+const BOOK_KEYS = ['F2', 'Alt+F6'];
 const WIDTH = 460;
 
 let win;
@@ -208,7 +208,8 @@ if (!app.requestSingleInstanceLock()) {
     } else {
       console.log(`Overlay pronto. ${HOTKEY} mostra/esconde.`);
     }
-    // F2 reads the order book on screen. Alt+F2 too: the book may be showing because Alt is held.
+    // F2 reads the order book on screen. Alt+F6 too: the book may be showing because Alt is held
+    // (Alt+F2 is taken by the NVIDIA overlay's photo mode).
     for (const key of BOOK_KEYS) {
       if (!globalShortcut.register(key, readBook)) console.error(`Atalho ${key} indisponível (outro programa já o usa).`);
     }
