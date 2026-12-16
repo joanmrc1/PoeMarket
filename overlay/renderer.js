@@ -87,7 +87,7 @@ function renderDrops({ lastRun, lastTs, drops, minDropPct }) {
     return;
   }
   $('#drops').replaceChildren(table(['Item', 'Atual', 'Média 6h', 'Queda', 'Vol.'], drops.map(d => ({
-    title: d.type,
+    title: d.en && d.en !== d.item_name ? `${d.en} · ${d.type}` : d.type,
     cells: [
       [d.item_name, 'name'],
       [price(d.price_div, d.chaos_per_div, 'c'), 'num'],
@@ -351,7 +351,7 @@ function renderMarkets({ lastHour, rates, spreads = {}, list }) {
     const t = trend(m);
     const spread = spreads[pairKey(m.buy, m.sell)];
     return {
-      title: `${m.name} · margem ≥5% em ${m.hitHours} de ${m.hours} horas com troca nas duas moedas (de ${m.of})`
+      title: `${m.name}${m.en && m.en !== m.name ? ` (${m.en})` : ''} · margem ≥5% em ${m.hitHours} de ${m.hours} horas com troca nas duas moedas (de ${m.of})`
         + ` · no pior quarto das horas ${signedPct(m.lowMargin)} · ${t.text}`
         + (book ? ` · c/ ordens ${signedPct(m.orderMargin)}, menos a faixa ${CUR[m.sell]}↔${CUR[m.buy]} de ${pct(spread)}` : '')
         + (m.live ? liveText(m) : '')

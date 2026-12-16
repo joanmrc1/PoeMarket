@@ -11,13 +11,20 @@ import { logTag } from '../src/collector.js';
 import { detectGame } from '../src/games.js';
 import { perDivine, flipResult } from '../src/flip.js';
 import { candidates, hourRates, baseSpreads, byProfitPerHour, pairMedian, withBook, BASES } from '../src/candidates.js';
-import { namesOf, fallbackName, aliasesOf } from '../src/names.js';
+import { namesOf, fallbackName, aliasesOf, displayNames, translateEnglish } from '../src/names.js';
 import { locatePanel, parseBook, resolveName, quoteOf, usableRead, staleByMedian } from '../src/book.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const db = openDb(process.env.POEMARKET_DB ?? path.join(here, '..', 'data', 'poemarket.db'));
 ipcMain.handle('leagues', (_e, game) => leagues(db, game));
-ipcMain.handle('drops', (_e, { game, league }) => ({ ...currentDrops(db, league, new Date(), { game }), lastRun: lastRun(game, league) }));
+// Names are shown in Portuguese where known (the game runs in Portuguese); poe.ninja's drops only
+// carry English names, translated through the GGG ids. The English name goes along as `en`.
+ipcMain.handle('drops', (_e, { game, league }) => {
+  const res = currentDrops(db, league, new Date(), { game });
+  const pt = translateEnglish(db, game);
+  const drops = res.drops.map(d => ({ ...d, en: d.item_name, item_name: pt.get(d.item_name.toLowerCase()) ?? d.item_name }));
+  return { ...res, drops, lastRun: lastRun(game, league) };
+});
 // Flip calculator: the math lives in src/flip.js (the page is a plain script and can't import it).
 ipcMain.handle('flip', (_e, { game, league, buy, sell }) => {
   const rates = perDivine(lastPrices(db, league, game));
@@ -48,7 +55,7 @@ ipcMain.handle('markets', (_e, { game, league, hours, capitalDiv, cycleHours, re
   if (!lastHour) return { lastHour: null, list: [] };
   const since = new Date(Date.parse(lastHour) - (hours - 1) * 3600_000).toISOString();
   const rows = db.prepare('SELECT * FROM cx_markets WHERE game = ? AND league = ? AND hour_ts >= ?').all(game, league, since);
-  const names = namesOf(db, game);
+  const names = displayNames(db, game), english = namesOf(db, game);
   const spreads = baseSpreads(rows);
   const rates = hourRates(rows.filter(r => r.hour_ts === lastHour));
   // The newest read of a pair, in either direction, wins.
@@ -60,7 +67,7 @@ ipcMain.handle('markets', (_e, { game, league, hours, capitalDiv, cycleHours, re
   const ranked = byProfitPerHour(withBook(candidates(rows, { limit: Infinity }).filter(m => bases.includes(m.buy) && bases.includes(m.sell)), quote, rates), { capitalDiv, cycleHours, returnBy, spreads, qty });
   // Top 20, plus any market with a fresh read even if it sank below them.
   const list = [...ranked.slice(0, 20), ...ranked.slice(20).filter(m => m.live)];
-  return { lastHour, rates, spreads, list: list.map(c => ({ ...c, name: names.get(c.item) ?? fallbackName(c.item) })) };
+  return { lastHour, rates, spreads, list: list.map(c => ({ ...c, name: names.get(c.item) ?? fallbackName(c.item), en: english.get(c.item) ?? null })) };
 });
 
 // ---- Order book from the screen (F2) ----
@@ -88,15 +95,16 @@ async function captureScreen() {
   return file;
 }
 
-// Names of the items traded in this game, to recognise what the OCR read: `display` in English,
-// `match` adds the Portuguese names ([id, name] pairs, so an id can have several).
+// Names of the items traded in this game, to recognise what the OCR read: `display` in Portuguese where known,
+// `match` has every language's names ([id, name] pairs, so an id can have several).
 const tradedNames = {};
 function namesFor(game) {
   if (!tradedNames[game]) {
-    const all = namesOf(db, game);
+    const all = namesOf(db, game), local = displayNames(db, game);
     const ids = db.prepare('SELECT DISTINCT item_a AS id FROM cx_markets WHERE game = ? UNION SELECT DISTINCT item_b FROM cx_markets WHERE game = ?').all(game, game);
-    const display = new Map(ids.map(({ id }) => [id, all.get(id) ?? fallbackName(id)]));
-    tradedNames[game] = { display, match: [...display, ...aliasesOf(db, game).filter(([id]) => display.has(id))] };
+    const english = new Map(ids.map(({ id }) => [id, all.get(id) ?? fallbackName(id)]));
+    const display = new Map(ids.map(({ id }) => [id, local.get(id) ?? english.get(id)]));
+    tradedNames[game] = { display, match: [...english, ...aliasesOf(db, game).filter(([id]) => english.has(id))] };
   }
   return tradedNames[game];
 }

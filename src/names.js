@@ -67,12 +67,13 @@ async function fetchStatic(game, lang) {
 // { result: [{ entries: [{ id, text }] }] } in English and in `lang` -> Map gid -> translated name.
 export function staticToAliases(en, other, names) {
   const entries = json => new Map(json.result.flatMap(g => g.entries).filter(e => e.text).map(e => [e.id, e.text]));
-  const gidOf = new Map([...names].map(([gid, name]) => [name.toLowerCase(), gid]));
+  // Several ids can share an English name ("Expedition Logbook", one per tier): all get the translation.
+  const gidsOf = Map.groupBy([...names], ([, name]) => name.toLowerCase());
   const out = new Map();
   const translated = entries(other);
   for (const [id, text] of entries(en)) {
-    const gid = gidOf.get(text.toLowerCase());
-    if (gid && translated.has(id)) out.set(gid, translated.get(id));
+    if (!translated.has(id)) continue;
+    for (const [gid] of gidsOf.get(text.toLowerCase()) ?? []) out.set(gid, translated.get(id));
   }
   return out;
 }
@@ -97,3 +98,17 @@ export function saveAliases(db, game, lang, aliases) {
 // [[gid, name], ...] in every saved language: one id may appear more than once.
 export const aliasesOf = (db, game) =>
   db.prepare('SELECT gid, name FROM cx_aliases WHERE game = ?').all(game).map(r => [r.gid, r.name]);
+
+// Names to show: the `lang` name where one is known, else the English one. Map gid -> name.
+export function displayNames(db, game, lang = 'pt') {
+  const out = namesOf(db, game);
+  for (const r of db.prepare('SELECT gid, name FROM cx_aliases WHERE game = ? AND lang = ?').all(game, lang)) out.set(r.gid, r.name);
+  return out;
+}
+
+// English name -> `lang` name, for lists that only carry English names (poe.ninja's drops).
+export function translateEnglish(db, game, lang = 'pt') {
+  return new Map(db.prepare(`
+    SELECT n.name AS en, a.name AS local FROM cx_names n JOIN cx_aliases a ON a.game = n.game AND a.gid = n.gid
+    WHERE n.game = ? AND a.lang = ?`).all(game, lang).map(r => [r.en.toLowerCase(), r.local]));
+}
