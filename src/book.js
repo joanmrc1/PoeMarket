@@ -14,13 +14,18 @@
 // two passes (2x and 3x). Values the passes disagree on, or that break the book's order, become null:
 // a "?" on screen, never a guessed number.
 
+// The panel's words in English and in Portuguese ("Taxa" / "Estoque", "EU QUERO" / "EU TENHO").
+// Stock by its start: the OCR read "Estoquem" once.
+const RATIO = /^(ratio|taxa)$/i;
+const STOCK = /^(stock|estoque)/i;
+
 // Where the panel is, from a 1x pass over the whole screen: the two "Ratio" headers, each with a
 // "Stock" header on its right. Returns the regions to read closer, or null when there is no panel.
 // Sizes scale with the distance between the two headers (195 px at 1920x1080).
 export function locatePanel(words) {
-  const stock = words.filter(w => /^stock$/i.test(w.t));
+  const stock = words.filter(w => STOCK.test(w.t));
   const heads = words
-    .filter(w => /^ratio$/i.test(w.t))
+    .filter(w => RATIO.test(w.t))
     .map(r => ({ r, s: stock.find(s => Math.abs(s.y - r.y) < 12 && s.x > r.x && s.x - r.x < 200) }))
     .filter(h => h.s)
     .sort((a, b) => a.r.y - b.r.y);
@@ -33,11 +38,14 @@ export function locatePanel(words) {
   // The item names are fixed on the panel, but the order popup over it moves up and down, so the
   // top is anchored on the "MARKET RATIO" header (a "Ratio" above the tables with no Stock beside it).
   const market = words
-    .filter(w => /^ratio$/i.test(w.t) && w.y < a.r.y - 40 * k && Math.abs(w.x - a.r.x) < 250 * k)
+    .filter(w => RATIO.test(w.t) && w.y < a.r.y - 40 * k && Math.abs(w.x - a.r.x) < 250 * k)
     .sort((m, n) => n.y - m.y)[0];
+  // No market header: either it was misread with the popup in its usual place (names ~70 px above
+  // the first header), or the popup sits high and covers it (names ~40 px below the header, seen
+  // 15/12 on a Portuguese client). The region is tall enough for both.
   const top = market
     ? [market.x - 390 * k, market.y - 12 * k, 750 * k, 105 * k]
-    : [a.r.x - 290 * k, a.r.y - 150 * k, 746 * k, 105 * k];
+    : [a.r.x - 290 * k, Math.max(0, a.r.y - 150 * k), 746 * k, 215 * k];
   return {
     k,
     passes: [R(...table, 2), R(...table, 3), R(...table, 4), R(...top, 2)],
@@ -54,6 +62,7 @@ export function parseRatio(text, oneSide) {
     .replace(/[<>‹›«»]/g, ' ')
     .replace(/(^|[\s:])[iIl|](?=\s*[:•·',;])/g, '$11') // "i:" -> "1:"
     .replace(/(?<=\d\.?)[iIl](?=\d)/g, '1') // "10.i4" -> "10.14"
+    .replace(/(^|\s)[iIl](?=\.\d)/g, '$11') // "i.25" -> "1.25"
     .replace(/(\d)\s*[•·',;]\s*(?=\d)/g, '$1 : ') // "1 • 110", "1,10" -> "1 : 110" ("." is the decimal point)
     .replace(/[•·',;]/g, ':');
   const nums = s.match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
@@ -62,6 +71,8 @@ export function parseRatio(text, oneSide) {
     return a === 1 || b === 1 ? { want: a, have: b } : null;
   }
   // A lone number, or one on the right side of a ":" whose "1" was lost (": 10.14" when the 1 is the want side).
+  // A number on the 1 side of the ":" stays unread: one table can mix both sides ("1 : 1.10" then
+  // "1.25 : 1", seen 15/12), but "11 :" is as likely a "1 : 11.60" that lost its end.
   const colon = s.indexOf(':'), at = s.search(/\d/);
   const sideOk = colon < 0 || (oneSide === 'want' ? colon < at : colon > at);
   if (nums.length === 1 && oneSide && nums[0] !== 1 && sideOk) {
@@ -81,9 +92,9 @@ const textOf = ws => byX(ws).map(w => w.t).join(' ');
 
 // The two tables of one pass, as rows of raw text: [{ table, row, ratioText, stockText, rest }].
 export function tableRows(words) {
-  const stock = words.filter(w => /^stock$/i.test(w.t));
+  const stock = words.filter(w => STOCK.test(w.t));
   const heads = words
-    .filter(w => /^ratio$/i.test(w.t))
+    .filter(w => RATIO.test(w.t))
     .map(r => ({ r, s: stock.find(s => Math.abs(s.y - r.y) < 12 && s.x > r.x) }))
     .filter(h => h.s)
     .sort((a, b) => a.r.y - b.r.y);
@@ -96,7 +107,7 @@ export function tableRows(words) {
     const splitX = s.x - 15 * k; // ratio column on the left, stock on the right
     for (let row = 1; row <= 6; row++) {
       const y = r.y + row * pitch;
-      const ws = words.filter(w => Math.abs(w.y - y) < pitch * 0.45 && w.x > r.x - 30 * k && w.x < s.x + 120 * k && !/^(ratio|stock)$/i.test(w.t));
+      const ws = words.filter(w => Math.abs(w.y - y) < pitch * 0.45 && w.x > r.x - 30 * k && w.x < s.x + 120 * k && !RATIO.test(w.t) && !STOCK.test(w.t));
       if (!ws.length) continue;
       const left = ws.filter(w => w.x < splitX), right = ws.filter(w => w.x >= splitX);
       out.push({ table, row, ratioText: textOf(left), stockText: textOf(right), rest: left.some(w => /^[<>‹›«»]/.test(w.t)) });
@@ -105,20 +116,37 @@ export function tableRows(words) {
   return out;
 }
 
+// A label read with at most one wrong letter ("QúÉko" for "QUERO"), accents ignored.
+const near = (t, label) => Math.abs(t.length - label.length) <= 1 && editDistance(plain(t), label) <= 1;
+// "EU QUERO" was also read as one word, "EWQUER".
+const isWant = w => /^w\/?[aâáàã]nt$/i.test(w.t) || near(w.t, 'quero') || /quer/.test(plain(w.t));
+const isHave = w => /^have$/i.test(w.t) || near(w.t, 'tenho');
+
+// Words top line first, then left to right: a long name wraps ("Presságio da Exaltação / Maior").
+function readingOrder(ws, lineH) {
+  const lines = [];
+  for (const w of [...ws].sort((a, b) => a.y - b.y)) {
+    const line = lines.find(l => Math.abs(l[0].y - w.y) < lineH / 2);
+    line ? line.push(w) : lines.push([w]);
+  }
+  return lines.flatMap(byX);
+}
+
 // The panel's top: item names on both sides and the market ratio in the middle.
 function topOf(words) {
-  const want = words.find(w => /^w\/?[aâáàã]nt$/i.test(w.t));
-  const have = words.find(w => /^have$/i.test(w.t));
+  const want = words.find(isWant);
+  const have = words.find(w => isHave(w) && want && w.x > want.x);
   if (!want || !have) return {};
   const mid = (want.x + have.x) / 2;
   const rowH = (have.x - want.x) / 20; // ~25 px at 1080p
   const nameRow = words.filter(w => w.y > want.y + rowH && w.y < want.y + rowH * 3.5);
   // All-caps words are the order popup's title ("AVAILABLE TRADES") when it overlaps the names row.
-  const name = ws => ws.filter(w => /^[A-Za-z'’-]{2,}$/.test(w.t) && !/^[A-Z]{3,}$/.test(w.t)).map(w => w.t).join(' ') || null;
+  // Letters with accents too: a Portuguese client shows "Presságio da Negociação".
+  const name = ws => ws.filter(w => /^[\p{L}'’-]{2,}$/u.test(w.t) && !/^\p{Lu}{3,}$/u.test(w.t)).map(w => w.t).join(' ') || null;
   const ratioRow = words.filter(w => Math.abs(w.y - want.y) < rowH / 2 && Math.abs(w.x - mid) < rowH * 4 && /\d/.test(w.t));
   return {
-    wantName: name(byX(nameRow.filter(w => w.x < mid))),
-    haveName: name(byX(nameRow.filter(w => w.x > mid))),
+    wantName: name(readingOrder(nameRow.filter(w => w.x < mid), rowH)),
+    haveName: name(readingOrder(nameRow.filter(w => w.x > mid), rowH)),
     marketText: textOf(ratioRow),
   };
 }
@@ -197,12 +225,14 @@ export function usableRead(book) {
   return !book.stale && !(mk && first && Math.abs(first / mk - 1) > 0.25) && !(ask && bid && ask < bid);
 }
 
-// OCR'd item name -> GGG id. names: Map(id -> name), ideally only traded items. Exact match first,
-// then a name that starts with the text (OCR dropped "Orb"), then up to 2 wrong letters.
+// OCR'd item name -> GGG id. names: Map(id -> name) or [id, name] pairs (one id may have names in
+// several languages), ideally only traded items. Exact match first, then a name that starts with
+// the text (OCR dropped "Orb"), then up to 2 wrong letters. Accents are ignored: the OCR loses them.
+const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 export function resolveName(text, names) {
   if (!text) return null;
-  const want = text.toLowerCase().replace(/\s+/g, ' ').trim();
-  const list = [...names].map(([id, name]) => [id, name.toLowerCase()]);
+  const want = plain(text);
+  const list = [...names].map(([id, name]) => [id, plain(name)]);
   const exact = list.find(([, n]) => n === want);
   if (exact) return exact[0];
   const prefix = list.filter(([, n]) => n.startsWith(want + ' ')).sort((a, b) => a[1].length - b[1].length)[0];
@@ -213,8 +243,20 @@ export function resolveName(text, names) {
     const d = editDistance(n, want);
     if (d < bestD) [best, bestD] = [id, d];
   }
-  return best;
+  if (best) return best;
+  // A name cut off by its box ("Presságio da Exaltaç… / Maior") loses the cut word: the words read,
+  // in order, inside exactly one item's name.
+  const words = want.split(' ');
+  if (words.length < 2) return null;
+  const ids = new Set(list.filter(([, n]) => inOrder(words, n.split(' '))).map(([id]) => id));
+  return ids.size === 1 ? [...ids][0] : null;
 }
+
+const inOrder = (words, name) => {
+  let i = 0;
+  for (const w of name) if (w === words[i]) i++;
+  return i === words.length;
+};
 
 function editDistance(a, b) {
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -235,4 +277,15 @@ export function quoteOf(read, item, currency) {
   if (read.want === item && read.have === currency) return { bid: bid ?? null, ask: ask ?? null };
   if (read.want === currency && read.have === item) return { bid: ask ? 1 / ask : null, ask: bid ? 1 / bid : null };
   return null;
+}
+
+// With the market ratio covered (the order popup can sit over it), the GGG 24h median of the pair
+// stands in: a first available price more than 2x away from it is another pair's list. Looser than
+// the market check, as early-league prices move far in a day (Omen: book 1.18, median 0.89 on 15/12).
+export const MEDIAN_SPREAD = 2;
+export function staleByMedian(book, median) {
+  // The first price read: short ratios ("7 : 1") are often missed, and an unread first row must
+  // not wave the list through.
+  const first = (book.available ?? []).find(r => r.price != null)?.price ?? (book.competing ?? []).find(r => r.price != null)?.price;
+  return !!(median && first && (first > median * MEDIAN_SPREAD || first < median / MEDIAN_SPREAD));
 }

@@ -3,7 +3,7 @@ import { fetchOverview, fetchLeagues } from './ninja.js';
 import { openDb, lastPrices, insertPrices, firstSeen, GAMES } from './db.js';
 import { isSeasonLeague } from './games.js';
 import { collectCxHour } from './ggg.js';
-import { fetchNames, saveNames, missingNames } from './names.js';
+import { fetchNames, saveNames, missingNames, namesOf, fetchAliases, saveAliases, aliasesOf } from './names.js';
 
 export const CONFIG = {
   intervalMs: 5 * 60 * 1000,
@@ -123,12 +123,19 @@ const namesTriedAt = {};
 async function namesStep(db, game, since) {
   if (Date.now() - (namesTriedAt[game] ?? 0) < NAMES_EVERY_MS) return;
   const missing = missingNames(db, game, since);
-  if (!missing) return;
+  const noAliases = !aliasesOf(db, game).length;
+  if (!missing && !noAliases) return;
   namesTriedAt[game] = Date.now();
   try {
-    const names = await fetchNames(game);
-    saveNames(db, game, names);
-    log(`NAMES [${game}] ${names.size} names, ${missingNames(db, game, since)} of ${missing} ids still unnamed`);
+    if (missing) {
+      const names = await fetchNames(game);
+      saveNames(db, game, names);
+      log(`NAMES [${game}] ${names.size} names, ${missingNames(db, game, since)} of ${missing} ids still unnamed`);
+    }
+    // Portuguese names for F2 with the game in Portuguese, refreshed along with the English ones.
+    const aliases = await fetchAliases(game, 'pt', namesOf(db, game));
+    saveAliases(db, game, 'pt', aliases);
+    log(`ALIASES [${game}] ${aliases.size} names in pt`);
   } catch (e) {
     log(`ERROR NAMES [${game}] ${e.message} (retry in 24h)`);
   }

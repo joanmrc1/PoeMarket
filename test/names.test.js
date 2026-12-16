@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { insertCxRows } from '../src/ggg.js';
-import { baseItemsToNames, fallbackName, saveNames, missingNames, namesOf } from '../src/names.js';
+import { baseItemsToNames, fallbackName, saveNames, missingNames, namesOf, staticToAliases, saveAliases, aliasesOf } from '../src/names.js';
+import { resolveName } from '../src/book.js';
 
 test('RePoE base items become short id -> name, skipping nameless entries', () => {
   const names = baseItemsToNames({
@@ -26,4 +27,18 @@ test('missing names counts traded ids without a name, and saving fills them', ()
   assert.equal(missingNames(db, 'poe2', ts), 1);
   assert.equal(missingNames(db, 'poe1', ts), 0, 'other game');
   assert.deepEqual([...namesOf(db, 'poe2')], [['A', 'Orb A']]);
+});
+
+test('Portuguese names come from the trade lists joined on their short id', () => {
+  const en = { result: [{ entries: [{ id: 'omen-of-bartering', text: 'Omen of Bartering' }, { id: 'exalted', text: 'Exalted Orb' }, { id: 'other', text: 'Not Traded' }] }] };
+  const pt = { result: [{ entries: [{ id: 'omen-of-bartering', text: 'Presságio da Negociação' }, { id: 'exalted', text: 'Orbe Exaltado' }] }] };
+  const names = new Map([['Currency/OmenSellVendorRandomise', 'Omen of Bartering'], ['Currency/CurrencyAddModToRare', 'Exalted Orb']]);
+  const aliases = staticToAliases(en, pt, names);
+  assert.deepEqual([...aliases], [['Currency/OmenSellVendorRandomise', 'Presságio da Negociação'], ['Currency/CurrencyAddModToRare', 'Orbe Exaltado']]);
+  const db = openDb(':memory:');
+  saveAliases(db, 'poe2', 'pt', aliases);
+  const match = [...names, ...aliasesOf(db, 'poe2')];
+  assert.equal(resolveName('Presságio da Negociação', match), 'Currency/OmenSellVendorRandomise');
+  assert.equal(resolveName('Pressagio da Negociacao', match), 'Currency/OmenSellVendorRandomise', 'accents lost by the OCR');
+  assert.equal(resolveName('Exalted Orb', match), 'Currency/CurrencyAddModToRare', 'English still works');
 });

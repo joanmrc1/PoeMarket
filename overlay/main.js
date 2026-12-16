@@ -11,8 +11,8 @@ import { logTag } from '../src/collector.js';
 import { detectGame } from '../src/games.js';
 import { perDivine, flipResult } from '../src/flip.js';
 import { candidates, hourRates, baseSpreads, byProfitPerHour, pairMedian, withBook, BASES } from '../src/candidates.js';
-import { namesOf, fallbackName } from '../src/names.js';
-import { locatePanel, parseBook, resolveName, quoteOf, usableRead } from '../src/book.js';
+import { namesOf, fallbackName, aliasesOf } from '../src/names.js';
+import { locatePanel, parseBook, resolveName, quoteOf, usableRead, staleByMedian } from '../src/book.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const db = openDb(process.env.POEMARKET_DB ?? path.join(here, '..', 'data', 'poemarket.db'));
@@ -88,13 +88,15 @@ async function captureScreen() {
   return file;
 }
 
-// Names of the items traded in this game, to recognise what the OCR read.
+// Names of the items traded in this game, to recognise what the OCR read: `display` in English,
+// `match` adds the Portuguese names ([id, name] pairs, so an id can have several).
 const tradedNames = {};
 function namesFor(game) {
   if (!tradedNames[game]) {
     const all = namesOf(db, game);
     const ids = db.prepare('SELECT DISTINCT item_a AS id FROM cx_markets WHERE game = ? UNION SELECT DISTINCT item_b FROM cx_markets WHERE game = ?').all(game, game);
-    tradedNames[game] = new Map(ids.map(({ id }) => [id, all.get(id) ?? fallbackName(id)]));
+    const display = new Map(ids.map(({ id }) => [id, all.get(id) ?? fallbackName(id)]));
+    tradedNames[game] = { display, match: [...display, ...aliasesOf(db, game).filter(([id]) => display.has(id))] };
   }
   return tradedNames[game];
 }
@@ -110,23 +112,29 @@ async function readBook() {
     const { game, league } = context;
     const file = await captureScreen();
     const where = locatePanel((await ocr(file)).passes[0].words);
-    if (!where) throw new Error('Não achei o livro na tela. Abra o Currency Exchange com a lista de ordens (Available / Competing Trades) aparecendo.');
+    if (!where) throw new Error('Não achei o livro na tela. Abra o Currency Exchange (Casa de Câmbio) com a lista de ordens (Available / Competing Trades, ou Trocas Disponíveis / Concorrentes) aparecendo.');
     const book = parseBook((await ocr(file, where.passes)).passes);
-    // Without the market ratio a list left over from the previous item cannot be told apart.
-    if (!book.market) throw new Error('Não consegui ler o Market Ratio no topo do painel. Aperte F2 de novo.');
-    if (book.stale) throw new Error('A lista de ordens ainda é do item anterior (o jogo atualiza ela depois dos nomes). Espere ela mudar e aperte F2 de novo.');
+    const STALE = 'A lista de ordens ainda é do item anterior (o jogo atualiza ela depois dos nomes). Espere ela mudar e aperte F2 de novo.';
+    if (book.stale) throw new Error(STALE);
     const names = namesFor(game);
-    const want = resolveName(book.wantName, names), have = resolveName(book.haveName, names);
+    const want = resolveName(book.wantName, names.match), have = resolveName(book.haveName, names.match);
     if (!want || !have) throw new Error(`Não reconheci os itens ("${book.wantName ?? '?'}" / "${book.haveName ?? '?'}").`);
-    const ts = new Date().toISOString();
-    const { wantName, haveName, stale, ...rest } = book;
-    db.prepare('INSERT INTO book_reads (game, league, ts, want, have, book) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(game, league, ts, want, have, JSON.stringify(rest));
     // GGG median of the last 24h for the same pair, to compare.
     const since = new Date(Date.now() - 24 * 3600_000).toISOString();
     const rows = db.prepare('SELECT * FROM cx_markets WHERE game = ? AND league = ? AND hour_ts >= ? AND ((item_a = ? AND item_b = ?) OR (item_a = ? AND item_b = ?))')
       .all(game, league, since, want, have, have, want);
-    send({ ts, ms: Date.now() - t0, want, have, wantName: names.get(want), haveName: names.get(have), ggg: pairMedian(rows, want, have), ...rest });
+    const ggg = pairMedian(rows, want, have);
+    // Without the market ratio (the order popup may cover it) the median checks the list instead.
+    if (!book.market) {
+      if (!ggg) throw new Error('O popup de ordens cobre o Market Ratio e a GGG não tem mediana desse par para conferir a lista. Mova o popup para baixo e aperte F2 de novo.');
+      if (staleByMedian(book, ggg)) throw new Error(STALE);
+      book.issues.push('Market Ratio coberto pelo popup: lista conferida contra a mediana GGG 24h');
+    }
+    const ts = new Date().toISOString();
+    const { wantName, haveName, stale, ...rest } = book;
+    db.prepare('INSERT INTO book_reads (game, league, ts, want, have, book) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(game, league, ts, want, have, JSON.stringify(rest));
+    send({ ts, ms: Date.now() - t0, want, have, wantName: names.display.get(want), haveName: names.display.get(have), ggg, ...rest });
   } catch (e) {
     send({ error: e.message, ms: Date.now() - t0 });
   } finally {

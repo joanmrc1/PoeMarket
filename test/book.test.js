@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { locatePanel, parseBook, parseRatio, parseStock, resolveName, quoteOf, usableRead } from '../src/book.js';
+import { locatePanel, parseBook, parseRatio, parseStock, resolveName, quoteOf, usableRead, staleByMedian } from '../src/book.js';
 
 // OCR output (src/ocr.ps1) of two in-game screenshots at 1920x1080, 07/12: the whole screen at 1x,
 // then the panel's tables at 2x and 3x and its top at 2x. PowerShell writes a BOM.
@@ -149,4 +149,54 @@ test('a read whose best bid is above its best ask is not used', () => {
   // Same book with the first competing row read as "1 : 1030" (the ".", lost).
   const bad = { market: b.market, available: b.available, competing: [{ price: 1030 }, ...b.competing.slice(1)] };
   assert.equal(usableRead(bad), false); // best bid above best ask
+});
+
+// Portuguese client (15/12, Presságio da Exaltação Maior / Orbe do Caos): "Taxa" / "Estoque" headers,
+// "EU QUERO" read as one word ("EWQUER"), a want name on two lines, and the order popup so high it
+// covers the market ratio, with the names ~30 px below its title.
+test('Portuguese panel: headers, labels and a wrapped name, market ratio covered', () => {
+  const pt = fixture('pt');
+  const p = locatePanel(pt.passes[0].words);
+  assert.ok(p, 'panel found by Taxa / Estoque');
+  const top = p.passes[3];
+  assert.ok(top[1] < 190 && top[1] + top[3] > 255, `top ${top}`); // labels y ~190, names y 224-244
+  const b = parseBook(pt.passes.slice(1));
+  assert.equal(b.wantName, 'Presságio da Exaltação Maior');
+  assert.equal(b.haveName, 'Orbe do Caos');
+  assert.equal(b.market, null);
+  assert.deepEqual(prices(b.available), [1.18, 1.2, 1.5, 1.54, 1.67, 1.67]);
+  assert.deepEqual(stocks(b.available), [17, 15, 66, 26, 30, 827]);
+  // "1 : 1.10", "1 : 1" (unread), then the other side: "1.25 : 1" (OCR "i.25 • 1")...
+  assert.deepEqual(b.competing.map(r => r.price && +r.price.toFixed(3)), [1.1, null, 0.8, 0.787, 0.752, null]);
+  assert.deepEqual(b.issues, []);
+});
+
+test('without the market ratio, a list far from the GGG median is another pair\'s', () => {
+  const book = { available: [{ price: 1.18 }] };
+  assert.equal(staleByMedian(book, 0.89), false); // +32%: early-league prices move
+  assert.equal(staleByMedian(book, 8.3), true); // Omen of Bartering's price in ex: not this pair
+  assert.equal(staleByMedian(book, null), false);
+});
+
+test('ratio with the leading 1 read as "i" before the decimal point', () => {
+  assert.deepEqual(parseRatio('i.25 • 1'), { want: 1.25, have: 1 });
+});
+
+// The same pair flipped (15/12, 23:39): "Orbe Exaltado" wanted, the Omen's name cut off by its box
+// ("Presságio da Exaltaç… / Maior") and read "Presságio da Maior". Short ratios ("7 : 1") unread.
+test('a name cut off by its box is found from the words read, if only one item has them', () => {
+  const b = parseBook(fixture('pt-flipped').passes.slice(1));
+  assert.equal(b.wantName, 'Orbe Exaltado');
+  assert.equal(b.haveName, 'Presságio da Maior');
+  const names = [['omen', 'Omen of Greater Exaltation'], ['omen', 'Presságio da Exaltação Maior'],
+    ['omen2', 'Presságio da Exaltação'], ['ex', 'Orbe Exaltado']];
+  assert.equal(resolveName(b.haveName, names), 'omen');
+  assert.equal(resolveName('da Exaltação', names), null, 'more than one item has these words');
+  assert.equal(b.available[0].price, null); // "7 : 1": the OCR gives nothing for it
+});
+
+test('the median check uses the first price read, not an unread first row', () => {
+  // Read 02:39:59 on 15/12: names already the Omen's, the list still the flipped pair's (~0.15).
+  const book = { available: [{ price: null }, { price: 1 / 6.5 }] };
+  assert.equal(staleByMedian(book, 8.3), true);
 });
