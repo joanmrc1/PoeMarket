@@ -192,11 +192,28 @@ test('a name cut off by its box is found from the words read, if only one item h
     ['omen2', 'Presságio da Exaltação'], ['ex', 'Orbe Exaltado']];
   assert.equal(resolveName(b.haveName, names), 'omen');
   assert.equal(resolveName('da Exaltação', names), null, 'more than one item has these words');
-  assert.equal(b.available[0].price, null); // "7 : 1": the OCR gives nothing for it
+  // "7 : 1" and "8 : 1": only the black-on-white pass reads them. "6 : 1", "10 : 1", "12 : 1" stay unread.
+  assert.deepEqual(prices(b.available), [0.1429, 0.1538, 0.1639, null, 0.1818, 0.1818]);
+  assert.deepEqual(prices(b.competing), [0.125, 0.1111, null, 0.0883, null, 0.0833]);
 });
 
 test('the median check uses the first price read, not an unread first row', () => {
   // Read 02:39:59 on 15/12: names already the Omen's, the list still the flipped pair's (~0.15).
   const book = { available: [{ price: null }, { price: 1 / 6.5 }] };
   assert.equal(staleByMedian(book, 8.3), true);
+});
+
+// Short ratios (15/12, 23:38: Presságio da Exaltação Maior / Orbe Exaltado): "1 : 8", "1 : 9", "1 : 6"
+// are skipped by the plain passes; the black-on-white one (mode inv2, the last pass) reads them.
+test('short ratios are read by the black-on-white pass', () => {
+  const short = fixture('pt-short');
+  const p = locatePanel(short.passes[0].words);
+  assert.deepEqual(p.passes.at(-1).slice(4), [2, 'inv2']);
+  const plain = parseBook(short.passes.slice(1, 5));
+  assert.equal(plain.available[0].price, null, 'plain passes miss "1 : 8"');
+  const b = parseBook(short.passes.slice(1));
+  assert.deepEqual(prices(b.available), [8, 9, 10, 11.33, 12, 12]);
+  assert.deepEqual(prices(b.competing), [7.5, 6.5, 6.1, 6, 5.5, 5.5]);
+  assert.deepEqual(stocks(b.competing), [60, 39, 61, 1074, 55, 421]);
+  assert.deepEqual(b.issues, []);
 });

@@ -15,9 +15,9 @@
 // a "?" on screen, never a guessed number.
 
 // The panel's words in English and in Portuguese ("Taxa" / "Estoque", "EU QUERO" / "EU TENHO").
-// Stock by its start: the OCR read "Estoquem" once.
-const RATIO = /^(ratio|taxa)$/i;
-const STOCK = /^(stock|estoque)/i;
+// Loose, as high-contrast passes cut them up: "Estoquem", "Esco", "Esto", "scoque", "s,4Taxa".
+const RATIO = /(ratio|taxa)$/i;
+const STOCK = /^(stock|es[ct]o)|oque$/i;
 
 // Where the panel is, from a 1x pass over the whole screen: the two "Ratio" headers, each with a
 // "Stock" header on its right. Returns the regions to read closer, or null when there is no panel.
@@ -48,7 +48,10 @@ export function locatePanel(words) {
     : [a.r.x - 290 * k, Math.max(0, a.r.y - 150 * k), 746 * k, 215 * k];
   return {
     k,
-    passes: [R(...table, 2), R(...table, 3), R(...table, 4), R(...top, 2)],
+    // The last pass reads the table black on white (src/ocr.ps1 mode inv2): it gets the short ratios
+    // ("1 : 8") the plain passes skip, they get some it misses. On 3 screenshots (15/12) the five
+    // passes read 32 of 36 ratios, the plain ones 28, none wrong.
+    passes: [R(...table, 2), R(...table, 3), R(...table, 4), R(...top, 2), [...R(...table, 2), 'inv2']],
   };
 }
 

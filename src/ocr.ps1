@@ -1,6 +1,7 @@
 param(
   [Parameter(Mandatory)] [string]$Path,
-  # Regions to read, "x,y,w,h,scale;x,y,w,h,scale" in image pixels. Empty = the whole image at 1x.
+  # Regions to read, "x,y,w,h,scale[,mode];..." in image pixels. Empty = the whole image at 1x.
+  # mode "inv<c>" (e.g. inv2): grayscale, inverted, contrast c around mid-gray.
   [string]$Passes = ''
 )
 # Reads text from an image with the OCR built into Windows (Windows.Media.Ocr): nothing to install.
@@ -26,13 +27,30 @@ $tmp = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), "poemarket-ocr
 $out = @()
 try {
   foreach ($spec in $specs) {
-    $x, $y, $w, $h, $s = $spec.Split(',') | ForEach-Object { [double]$_ }
+    $parts = $spec.Split(',')
+    $x, $y, $w, $h, $s = $parts[0..4] | ForEach-Object { [double]$_ }
+    $mode = if ($parts.Count -gt 5) { $parts[5] } else { '' }
     $rect = New-Object System.Drawing.Rectangle ([int]$x), ([int]$y), ([int]$w), ([int]$h)
     $rect.Intersect((New-Object System.Drawing.Rectangle 0, 0, $img.Width, $img.Height))
     $bmp = New-Object System.Drawing.Bitmap ([int]($rect.Width * $s)), ([int]($rect.Height * $s))
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.InterpolationMode = 'HighQualityBicubic'
-    $g.DrawImage($img, (New-Object System.Drawing.Rectangle 0, 0, $bmp.Width, $bmp.Height), $rect, 'Pixel')
+    $dest = New-Object System.Drawing.Rectangle 0, 0, $bmp.Width, $bmp.Height
+    if ($mode -match '^inv([\d.]+)$') {
+      # The game's light text on dark brown becomes black on white: Windows OCR then reads short
+      # ratios ("1 : 8", "7 : 1") it skips otherwise. Measured 15/12: 3x and more wash the text out.
+      $c = [double]$Matches[1]
+      $r = -0.299 * $c; $gn = -0.587 * $c; $b = -0.114 * $c; $o = 0.5 + 0.5 * $c
+      $cm = New-Object System.Drawing.Imaging.ColorMatrix (, [single[][]]@(
+        [single[]]@($r, $r, $r, 0, 0), [single[]]@($gn, $gn, $gn, 0, 0), [single[]]@($b, $b, $b, 0, 0),
+        [single[]]@(0, 0, 0, 1, 0), [single[]]@($o, $o, $o, 0, 1)))
+      $attrs = New-Object System.Drawing.Imaging.ImageAttributes
+      $attrs.SetColorMatrix($cm)
+      $g.DrawImage($img, $dest, $rect.X, $rect.Y, $rect.Width, $rect.Height, 'Pixel', $attrs)
+      $attrs.Dispose()
+    } else {
+      $g.DrawImage($img, $dest, $rect, 'Pixel')
+    }
     $g.Dispose()
     $bmp.Save($tmp, [System.Drawing.Imaging.ImageFormat]::Png)
     $bmp.Dispose()
