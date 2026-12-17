@@ -246,3 +246,36 @@ test('short ratios are read by the black-on-white pass', () => {
   assert.deepEqual(stocks(b.competing), [60, 39, 61, 1074, 55, 421]);
   assert.deepEqual(b.issues, []);
 });
+
+// Uncut gems carry their level in the name, on a second line: "Gema Espiritual Bruta / (Nível 14)" (17/12).
+const topWords = wantWords => [{
+  words: [
+    { t: 'QUERO', x: 125, y: 120 }, { t: 'TENHO', x: 625, y: 120 },
+    ...wantWords, { t: '1', x: 293, y: 156 }, // the amount box next to the name
+    { t: 'Orbe', x: 598, y: 156 }, { t: 'Exaltado', x: 640, y: 156 },
+  ],
+}];
+
+test('a gem name keeps its level, read on the line under the name', () => {
+  const b = parseBook(topWords([
+    { t: 'Gema', x: 76, y: 148 }, { t: 'Espiritual', x: 122, y: 146 }, { t: 'Bruta', x: 198, y: 148 },
+    { t: '(Nível', x: 76, y: 166 }, { t: '14)', x: 124, y: 166 },
+  ]));
+  assert.equal(b.wantName, 'Gema Espiritual Bruta (Nível 14)');
+  assert.equal(b.haveName, 'Orbe Exaltado');
+});
+
+test('a gem name without its level matches no level at all, rather than the shortest one', () => {
+  const names = [['g4', 'Gema Espiritual Bruta (Nível 4)'], ['g14', 'Gema Espiritual Bruta (Nível 14)']];
+  assert.equal(resolveName('Gema Espiritual Bruta (Nível 14)', names), 'g14');
+  assert.equal(resolveName('Gema Espiritual Bruta (Nivel 14', names), 'g14', 'closing parenthesis lost');
+  assert.equal(resolveName('Gema Espiritual Bruta', names), null);
+});
+
+// The Perfect Chaos Orb's icon has "III" on it, read as a word, and the words came out of order (17/12).
+test('a name with a stray word from the icon, words out of order, still matches the item with all its words', () => {
+  const names = [['c', 'Orbe do Caos'], ['pc', 'Orbe do Caos Perfeito'], ['ex', 'Orbe Exaltado'], ['pex', 'Orbe Exaltado Perfeito']];
+  assert.equal(resolveName('Orbe do Perfeito Alii Caos', names), 'pc');
+  assert.equal(resolveName('Alii Orbe do Caos Perfeito', names), 'pc');
+  assert.equal(resolveName('Ill Orbe do Caos', names), 'c');
+});

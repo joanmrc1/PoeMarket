@@ -145,7 +145,17 @@ function topOf(words) {
   const nameRow = words.filter(w => w.y > want.y + rowH && w.y < want.y + rowH * 3.5);
   // All-caps words are the order popup's title ("AVAILABLE TRADES") when it overlaps the names row.
   // Letters with accents too: a Portuguese client shows "Presságio da Negociação".
-  const name = ws => ws.filter(w => /^[\p{L}'’-]{2,}$/u.test(w.t) && !/^\p{Lu}{3,}$/u.test(w.t)).map(w => w.t).join(' ') || null;
+  // Gems carry their level in parentheses, on the line under the name: "(Nível" and "14)" are kept,
+  // but no other number (the amount box sits on the same row).
+  const name = ws => {
+    const out = [];
+    for (const w of ws) {
+      const word = /^\(?[\p{L}'’-]{2,}\)?$/u.test(w.t) && !/^\p{Lu}{3,}$/u.test(w.t);
+      const level = /^\(?\d{1,2}\)?$/.test(w.t) && /^\(?(n[ií]vel|level)$/i.test(out.at(-1) ?? '');
+      if (word || level) out.push(w.t);
+    }
+    return out.join(' ') || null;
+  };
   const ratioRow = words.filter(w => Math.abs(w.y - want.y) < rowH / 2 && Math.abs(w.x - mid) < rowH * 4 && /\d/.test(w.t));
   return {
     wantName: name(readingOrder(nameRow.filter(w => w.x < mid), rowH)),
@@ -251,8 +261,11 @@ export function resolveName(text, names) {
   const list = [...names].map(([id, name]) => [id, plain(name)]);
   const exact = list.find(([, n]) => n === want);
   if (exact) return exact[0];
-  const prefix = list.filter(([, n]) => n.startsWith(want + ' ')).sort((a, b) => a[1].length - b[1].length)[0];
-  if (prefix) return prefix[0];
+  const prefixes = list.filter(([, n]) => n.startsWith(want + ' ')).sort((a, b) => a[1].length - b[1].length);
+  // Names that differ only by a level ("Gema Espiritual Bruta (Nível 4)" / "(Nível 14)"): without
+  // the level read, any pick would be a guess.
+  if (prefixes.length > 1 && prefixes.every(([, n]) => LEVEL.test(n.slice(want.length + 1)))) return null;
+  if (prefixes[0]) return prefixes[0][0];
   let best = null, bestD = 3;
   for (const [id, n] of list) {
     if (Math.abs(n.length - want.length) >= bestD) continue;
@@ -265,8 +278,21 @@ export function resolveName(text, names) {
   const words = want.split(' ');
   if (words.length < 2) return null;
   const ids = new Set(list.filter(([, n]) => inOrder(words, n.split(' '))).map(([id]) => id));
-  return ids.size === 1 ? [...ids][0] : null;
+  if (ids.size === 1) return [...ids][0];
+  // A stray word from the item's icon ("III" on the Perfect orbs, read as "Alii"), and words out of
+  // order: the item with the most words, all of them read, and at most 2 words read that are not its own.
+  const read = new Set(words);
+  let top = [], most = 2; // names of one word are left to the steps above
+  for (const [id, n] of list) {
+    const nw = n.split(' ');
+    if (nw.length < most || words.length - nw.length > 2 || !nw.every(w => read.has(w))) continue;
+    if (nw.length > most) [top, most] = [[], nw.length];
+    top.push(id);
+  }
+  return new Set(top).size === 1 ? top[0] : null;
 }
+
+const LEVEL = /^\((nivel|level) \d+\)$/;
 
 const inOrder = (words, name) => {
   let i = 0;
