@@ -121,6 +121,13 @@ const freshInput = (v, k, decimal) => {
 
 function applyKey(target, k) {
   if (target === 'giro') return giroKey(k);
+  // What you hold of a currency, typed in the Markets tab: it filters and sizes the list.
+  if (target === 'markets' && marketField !== 'qty') {
+    const h = holdingsFor(game);
+    h[marketField] = freshInput(h[marketField] ?? '', k, true);
+    localStorage.setItem(`marketHoldings:${game}`, JSON.stringify(h));
+    return refreshMarkets();
+  }
   // Qtd in the Flip tab is the Markets' Qtd: one value, typed from either tab.
   if (target === 'markets' || flip.field === 'lot') {
     marketOpts.qty = freshInput(marketOpts.qty, k, false);
@@ -165,6 +172,11 @@ window.poe.onTypingKey(k => {
       fresh = true;
       return renderGiro();
     }
+    if (typingTarget === 'markets') {
+      marketField = MARKET_FIELDS[(MARKET_FIELDS.indexOf(marketField) + 1) % MARKET_FIELDS.length];
+      fresh = true;
+      return renderMarketFields();
+    }
     if (typingTarget !== 'flip') return;
     { const fs = flipFields(); flip.field = fs[(fs.indexOf(flip.field) + 1) % fs.length]; }
     fresh = true;
@@ -175,7 +187,7 @@ window.poe.onTypingKey(k => {
 
 // Done typing on a click anywhere but a field or a keypad, or when the mouse leaves the overlay
 // (on its way to click in the game, which the overlay cannot see).
-const KEEPS_TYPING = '[data-flip], [data-giro], .keypad, #markets-qty';
+const KEEPS_TYPING = '[data-flip], [data-giro], [data-hold], .keypad, #markets-qty';
 document.addEventListener('click', e => {
   if (typingTarget && !e.target.closest(KEEPS_TYPING)) window.poe.typing(false);
 });
@@ -453,7 +465,17 @@ const marketOpts = {
 // Currencies you trade with, per game: markets buying or selling in another one are hidden. At least two.
 const BASE_KEYS = ['chaos', 'exalted', 'divine'];
 const basesFor = g => (localStorage.getItem(`marketBases:${g}`) ?? BASE_KEYS.join(',')).split(',').filter(b => BASE_KEYS.includes(b));
-const MARKET_TOGGLES = { '#markets-hours': ['hours', 'marketHours'], '#markets-capital': ['capitalDiv', 'marketCapital'], '#markets-cycle': ['cycleHours', 'marketCycle'], '#markets-return': ['returnBy', 'marketReturn'] };
+// What you have of each currency now, per game ({ chaos: '22' }): with any filled in, each market
+// turns over only your stock of the currency it buys in (src/candidates.js byProfitPerHour).
+const holdingsFor = g => JSON.parse(localStorage.getItem(`marketHoldings:${g}`) ?? '{}');
+const heldNow = () => {
+  const h = holdingsFor(game);
+  const out = Object.fromEntries(BASE_KEYS.map(b => [b, Number(h[b]) || 0]));
+  return Object.values(out).some(v => v > 0) ? out : null;
+};
+const MARKET_FIELDS = ['chaos', 'exalted', 'divine', 'qty'];
+let marketField = 'qty'; // the Markets field the keypad types into
+const MARKET_TOGGLES = { '#markets-hours': ['hours', 'marketHours'], '#markets-cycle': ['cycleHours', 'marketCycle'], '#markets-return': ['returnBy', 'marketReturn'] };
 const toggleValue = v => (Number.isNaN(Number(v)) ? v : Number(v));
 
 // A price as the game's order screen shows it: "8.5 div", or "1 c por 58" for cheap items.
@@ -539,8 +561,7 @@ function renderMarkets({ lastHour, rates, spreads = {}, list }) {
   for (const [sel, [key]] of Object.entries(MARKET_TOGGLES)) {
     for (const b of $$(`${sel} button`)) b.classList.toggle('active', toggleValue(b.dataset.v) === marketOpts[key]);
   }
-  $('#markets-qty').textContent = marketOpts.qty || 'auto';
-  $('#markets-qty').classList.toggle('dim', !marketOpts.qty);
+  renderMarketFields();
   const bases = basesFor(game);
   for (const b of $$('#markets-bases button')) b.classList.toggle('active', bases.includes(b.dataset.v));
   // The cheapest currency you trade with (most units per divine): chaos in PoE1, exalts in PoE2.
@@ -557,11 +578,13 @@ function renderMarkets({ lastHour, rates, spreads = {}, list }) {
   // The margin assumes your orders fill at the hour's average price. Taking the book instead
   // pays each pair's spread (in game 05/12: Fracturing +28% with orders, -11% taking the book).
   const conv = Object.entries(spreads).map(([k, s]) => `${k.split('-').map(c => CUR[c]).join('↔')} ${pct(s)}`).join(' · ');
-  $('#markets-note').textContent = 'Margem com ordens: vale se suas ordens executarem no preço médio. '
+  const held = heldNow();
+  $('#markets-note').textContent = (held ? `Só o que cabe no que você tem (${BASE_KEYS.filter(b => held[b]).map(b => `${fmt(held[b])} ${CUR[b]}`).join(' · ')}). ` : '')
+    + 'Margem com ordens: vale se suas ordens executarem no preço médio. '
     + 'Pegando o que está no livro, cada conversão custa parte da faixa da hora'
     + (conv ? `: ${conv}` : '') + '.';
   if (!list.length) {
-    $('#markets').replaceChildren(el('p', { className: 'empty', textContent: 'Nenhum mercado com margem recorrente.' }));
+    $('#markets').replaceChildren(el('p', { className: 'empty', textContent: heldNow() ? 'Nenhum mercado com margem cabe no que você tem.' : 'Nenhum mercado com margem recorrente.' }));
     return;
   }
   const book = marketOpts.returnBy === 'book';
@@ -613,12 +636,28 @@ for (const b of $$('#markets-bases button')) {
   };
 }
 
-// Qtd: tapping the field opens its keypad, OK closes it. Each key re-ranks the list.
-$('#markets-qty').onclick = () => {
+function renderMarketFields() {
+  $('#markets-qty').textContent = marketOpts.qty || 'auto';
+  $('#markets-qty').classList.toggle('dim', !marketOpts.qty);
+  const h = holdingsFor(game);
+  for (const f of $$('[data-hold]')) {
+    f.textContent = h[f.dataset.hold] || '—';
+    f.classList.toggle('dim', !h[f.dataset.hold]);
+  }
+  for (const f of [$('#markets-qty'), ...$$('[data-hold]')]) f.classList.toggle('active', (f.dataset.hold ?? 'qty') === marketField);
+}
+
+// Qtd and Tenho: tapping a field opens the keypad on it, tapping it again or OK closes it. Each key re-ranks the list.
+function openMarketField(field) {
   const pad = $('[data-target=markets]');
-  pad.hidden = !pad.hidden;
-  if (pad.hidden) window.poe.typing(false); else startTyping('markets');
-};
+  if (!pad.hidden && marketField === field) { pad.hidden = true; window.poe.typing(false); return; }
+  marketField = field;
+  pad.hidden = false;
+  startTyping('markets');
+  renderMarketFields();
+}
+$('#markets-qty').onclick = () => openMarketField('qty');
+for (const f of $$('[data-hold]')) f.onclick = () => openMarketField(f.dataset.hold);
 $('#markets-qty-ok').onclick = () => { $('[data-target=markets]').hidden = true; window.poe.typing(false); };
 function onQtyChange() {
   localStorage.setItem('marketQty', marketOpts.qty);
@@ -632,7 +671,7 @@ async function refreshMarkets() {
   if (!league) return;
   // Answers can arrive out of order while typing a quantity, so only the latest one is shown.
   const seq = ++marketsSeq;
-  const res = await window.poe.markets(game, league, { ...marketOpts, qty: Number(marketOpts.qty) || 0, bases: basesFor(game) });
+  const res = await window.poe.markets(game, league, { ...marketOpts, qty: Number(marketOpts.qty) || 0, holdings: heldNow(), bases: basesFor(game) });
   if (seq !== marketsSeq) return;
   lastMarkets = res.list ?? [];
   renderMarkets(res);

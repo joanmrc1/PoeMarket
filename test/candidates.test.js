@@ -222,3 +222,30 @@ test('profit per hour is the whole-number orders; a cycle too small for them ear
   const [ok] = byProfitPerHour([{ ...base, item: 'ok', buyPrice: 11.7, sellPrice: 0.308 }], { capitalDiv: 20, cycleHours: 1 });
   assert.ok(Math.abs(ok.profitHourDiv - ok.order.profitDiv) < 1e-12);
 });
+
+test('with what you hold, a market is sized by your stock of its buy currency, and the order fits it', () => {
+  // 2.1 c each: 22 c buy 10 units (21 c), never 11 (23.1 c, more than you have).
+  const base = { item: 'x', buy: 'chaos', sell: 'exalted', margin: 0.2, buyPrice: 2.1, sellPrice: 1, unitDiv: 0.01, volDiv: 24000, of: 24 };
+  const [r] = byProfitPerHour([base], { holdings: { chaos: 22 }, cycleHours: 1 });
+  assert.equal(r.units, 10);
+  assert.ok(r.order.pay <= 22);
+  assert.equal(r.capitalLimit, 'capital');
+});
+
+test('with what you hold, markets bought in a currency you lack, or too dear for it, drop', () => {
+  const base = { buy: 'exalted', sell: 'chaos', margin: 0.3, buyPrice: 50, sellPrice: 1, unitDiv: 0.1, volDiv: 24000, of: 24 };
+  const list = byProfitPerHour([
+    { ...base, item: 'in-ex' },
+    { ...base, item: 'dear', buyPrice: 300 }, // 300 ex each, you hold 200
+    { ...base, item: 'in-c', buy: 'chaos', sell: 'exalted' }, // no chaos held
+  ], { holdings: { exalted: 200 }, cycleHours: 1 });
+  assert.deepEqual(list.map(m => m.item), ['in-ex']);
+});
+
+test('with what you hold, the order stays within it even when rounding up would pass it', () => {
+  // 3.3 c each with 10 c: 3 units cost 9.9 -> pays 10, fits; the order never asks 11.
+  const base = { item: 'x', buy: 'chaos', sell: 'exalted', margin: 0.5, buyPrice: 3.3, sellPrice: 1, unitDiv: 0.02, volDiv: 24000, of: 24 };
+  const [r] = byProfitPerHour([base], { holdings: { chaos: 10 }, cycleHours: 1 });
+  assert.equal(r.units, 3);
+  assert.equal(r.order.pay, 10);
+});

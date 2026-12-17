@@ -92,7 +92,7 @@ tr.clickable { cursor: pointer; }
 }
 .field.active { border-color: #c8aa6e; box-shadow: 0 0 0 1px #c8aa6e; }
 /* Typing with the real keyboard: the field being typed into is lit, the hint says how to stop. */
-body.typing .field.active, body.typing #markets-qty { border-color: #f0d890; box-shadow: 0 0 0 2px #f0d890; background: rgba(240, 216, 144, 0.12); }
+body.typing .field.active { border-color: #f0d890; box-shadow: 0 0 0 2px #f0d890; background: rgba(240, 216, 144, 0.12); }
 .typing-hint { margin: 0 0 6px; font-size: 12px; color: #f0d890; }
 .typing-hint[hidden] { display: none; }
 
@@ -128,7 +128,8 @@ body.typing .field.active, body.typing #markets-qty { border-color: #f0d890; box
 .markets-opts .opt { display: inline-flex; align-items: center; gap: 6px; }
 .markets-opts .toggle button { padding: 3px 7px; white-space: nowrap; }
 #markets-qty { min-width: 40px; padding: 2px 6px; font-size: 12px; }
-#markets-qty.dim { opacity: 0.5; }
+#markets-qty.dim, .field.hold.dim { opacity: 0.5; }
+.field.hold { min-width: 28px; padding: 2px 5px; font-size: 12px; text-align: right; }
 .keypad[data-target=markets] { margin-top: 6px; }
 .keypad #markets-qty-ok, .keypad #flip-ok { background: rgba(200, 170, 110, 0.35); font-weight: 600; }
 /* Six columns in a 460 px window: tighter cells, shorter names (the full name is in the tooltip row). */
