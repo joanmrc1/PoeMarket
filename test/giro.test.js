@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { giroPairs, giroOrder, toBase, bookQuote } from '../src/giro.js';
+import { giroPairs, giroOrder, toBase, bookQuote, latestRates } from '../src/giro.js';
 import { BASES } from '../src/candidates.js';
 
 const C = BASES.chaos, EX = BASES.exalted, DIV = BASES.divine;
@@ -110,4 +110,9 @@ test('bookQuote: the same book read from the other side', () => {
 
 test('bookQuote: a read of another pair is not this one', () => {
   assert.equal(bookQuote(read(FRAC, EX, 1, 2), ALCH, 'exalted'), null);
+});
+
+test('latestRates: the newest hour that traded the base pairs', () => {
+  near(latestRates(rows).exalted, 400);
+  near(latestRates([...rows, row(9, EX, ALCH, 1500, 1000)]).chaos, 12);
 });

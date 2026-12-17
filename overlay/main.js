@@ -11,6 +11,7 @@ import { logTag } from '../src/collector.js';
 import { detectGame } from '../src/games.js';
 import { perDivine, flipResult, targetSell, backAt } from '../src/flip.js';
 import { saveFlip, listFlips, deleteFlip, dayTotalDiv } from '../src/flips.js';
+import { giroPairs, giroOrder, toBase, latestRates } from '../src/giro.js';
 import { candidates, hourRates, baseSpreads, byProfitPerHour, pairMedian, withBook, BASES } from '../src/candidates.js';
 import { namesOf, fallbackName, aliasesOf, displayNames, translateEnglish } from '../src/names.js';
 import { locatePanel, parseBook, resolveName, quoteOf, usableRead, staleByMedian } from '../src/book.js';
@@ -91,6 +92,35 @@ ipcMain.handle('markets', (_e, { game, league, hours, capitalDiv, cycleHours, re
   // Top 20, plus any market with a fresh read even if it sank below them.
   const list = [...ranked.slice(0, 20), ...ranked.slice(20).filter(m => m.live)];
   return { lastHour, rates, spreads, list: list.map(c => ({ ...c, name: names.get(c.item) ?? fallbackName(c.item), en: english.get(c.item) ?? null })) };
+});
+
+// ---- Giro: cheap currency bought low and sold high in the same pair (src/giro.js) ----
+
+// The GGG rows of the last 24 hours, up to the newest hour collected.
+function lastDayRows(game, league) {
+  const lastHour = db.prepare('SELECT MAX(hour_ts) AS h FROM cx_markets WHERE game = ? AND league = ?').get(game, league).h;
+  if (!lastHour) return { lastHour: null, rows: [] };
+  const since = new Date(Date.parse(lastHour) - 23 * 3600_000).toISOString();
+  return { lastHour, rows: db.prepare('SELECT * FROM cx_markets WHERE game = ? AND league = ? AND hour_ts >= ?').all(game, league, since) };
+}
+
+ipcMain.handle('giro-pairs', (_e, { game, league, bases }) => {
+  const { lastHour, rows } = lastDayRows(game, league);
+  if (!lastHour) return { lastHour: null, list: [] };
+  const names = displayNames(db, game);
+  const list = giroPairs(rows, { bases }).map(p => ({ ...p, name: names.get(p.item) ?? fallbackName(p.item) }));
+  return { lastHour, rates: latestRates(rows), list };
+});
+
+// target: the gain wanted, in targetCur; converted to the pair's base at the last hour's rates.
+ipcMain.handle('giro', (_e, { game, league, base, buy, sell, target, targetCur, qty, maxUnits }) => {
+  // Only the base pairs: this runs on every key.
+  const ids = Object.values(BASES);
+  const rates = latestRates(db.prepare('SELECT * FROM cx_markets WHERE game = ? AND league = ? AND item_a IN (?, ?, ?) AND item_b IN (?, ?, ?) ORDER BY hour_ts DESC LIMIT 30')
+    .all(game, league, ...ids, ...ids));
+  if (!rates[base] || !rates[targetCur]) return { error: 'sem-cotacao' };
+  const targetBase = toBase(target, targetCur, base, rates);
+  return { targetBase, order: giroOrder({ buy, sell, target: targetBase, maxUnits, qty }) };
 });
 
 // ---- Order book from the screen (F2) ----

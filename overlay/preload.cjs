@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('poe', {
   onBook: cb => ipcRenderer.on('book', (_e, msg) => cb(msg)),
   bookForce: () => ipcRenderer.invoke('book-force'),
   // The overlay never has keyboard focus, so Ctrl+C can't copy: main writes the clipboard.
+  giroPairs: (game, league, bases) => ipcRenderer.invoke('giro-pairs', { game, league, bases }),
+  giro: (game, league, args) => ipcRenderer.invoke('giro', { game, league, ...args }),
   copy: text => ipcRenderer.send('copy', text),
   restart: () => ipcRenderer.send('restart'),
   // Typing with the real keyboard: main takes the number keys while on (see main.js).

@@ -11,10 +11,7 @@ const BASE_OF = new Map(Object.entries(BASES).map(([k, v]) => [v, k]));
 // maxChaos each in the last hour, plus the pairs of two bases (the cheaper one is the item).
 // price/low/high: median, 1st and 3rd quartile of the hourly averages (base per item).
 export function giroPairs(rows, { bases = Object.keys(BASES), maxChaos = 1, limit = 30 } = {}) {
-  // Rates of the newest hour that traded the base pairs (the very last hour may not have yet).
-  const byHour = Map.groupBy(rows, r => r.hour_ts);
-  const rates = [...byHour.keys()].sort().reverse().map(h => hourRates(byHour.get(h)))
-    .find(r => Object.keys(r).length > 1) ?? { divine: 1 };
+  const rates = latestRates(rows);
   const pairs = new Map(); // "item|base" -> { item, base, prices: [], vol }
   for (const r of rows) {
     const side = giroSide(r, rates);
@@ -35,6 +32,14 @@ export function giroPairs(rows, { bases = Object.keys(BASES), maxChaos = 1, limi
     .filter(p => rates[p.base] && rates.chaos && p.price * rates.chaos / rates[p.base] <= maxChaos + 1e-9)
     .sort((a, b) => b.volDivHour - a.volDivHour)
     .slice(0, limit);
+}
+
+// Base units per divine from the newest hour that traded the base pairs (the very last hour may
+// not have them yet).
+export function latestRates(rows) {
+  const byHour = Map.groupBy(rows, r => r.hour_ts);
+  return [...byHour.keys()].sort().reverse().map(h => hourRates(byHour.get(h)))
+    .find(r => Object.keys(r).length > 1) ?? { divine: 1 };
 }
 
 // Which side of a row is the item and which the base, with their volumes. Null when no side is a
