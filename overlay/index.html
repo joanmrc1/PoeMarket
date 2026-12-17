@@ -30,31 +30,51 @@
       <div id="book" class="book"><p class="dim small">F2 (ou Alt+F6, segurando Alt) com o livro do Currency Exchange aberto lê os preços de agora.</p></div>
       <div class="form">
         <div class="row flip-row">
-          <span class="flip-side">Compro</span>
+          <span class="flip-side">Pago</span>
           <span class="field active" data-flip="buyAmount"></span>
           <div class="toggle" data-flip-cur="buyCurrency">
             <button data-v="chaos">c</button><button data-v="exalted">ex</button><button data-v="divine">div</button>
           </div>
-          <span class="dim">por</span>
+          <span class="dim">→ recebo</span>
           <span class="field qty" data-flip="buyQty"></span>
+          <span class="dim">un.</span>
         </div>
         <div class="row flip-row">
-          <span class="flip-side">Vendo</span>
+          <span class="flip-side">Entrego</span>
+          <span class="field qty" data-flip="sellQty"></span>
+          <span class="dim">un. → recebo</span>
           <span class="field" data-flip="sellAmount"></span>
           <div class="toggle" data-flip-cur="sellCurrency">
             <button data-v="chaos">c</button><button data-v="exalted">ex</button><button data-v="divine">div</button>
           </div>
-          <span class="dim">por</span>
-          <span class="field qty" data-flip="sellQty"></span>
         </div>
+        <div class="row flip-row" id="flip-back-row" hidden title="A troca de volta para a moeda da compra, como você fez. Vazio: usa a cotação do poe.ninja">
+          <span class="flip-side">Volta</span>
+          <span class="field" data-flip="backGive"></span>
+          <span class="dim" data-back-cur="give"></span>
+          <span class="dim">→ recebo</span>
+          <span class="field" data-flip="backGet"></span>
+          <span class="dim" data-back-cur="get"></span>
+          <span class="dim small" id="flip-breakeven"></span>
+        </div>
+        <p class="typing-hint" hidden>Teclado ligado: os números não vão ao jogo · Tab: próximo · Enter: sai</p>
         <div class="keypad" data-target="flip">
           <button>7</button><button>8</button><button>9</button><button data-k="back">⌫</button>
           <button>4</button><button>5</button><button>6</button><button data-k="clear">C</button>
           <button>1</button><button>2</button><button>3</button><button>.</button>
-          <button class="wide">0</button><button class="wide" id="flip-reset">Limpar tudo</button>
+          <button>0</button><button class="wide" id="flip-reset">Limpar tudo</button><button id="flip-ok">OK</button>
         </div>
         <div id="flip-result" class="flip-result"></div>
+        <div class="row flip-save-row">
+          <span id="flip-item" class="dim small"></span>
+          <button id="flip-save" class="action">Registrar este flip</button>
+        </div>
         <p id="flip-rates" class="status"></p>
+      </div>
+      <div class="history">
+        <p class="history-title"><b>Histórico</b> <span id="flip-day" class="dim small"></span></p>
+        <p id="flip-save-msg" class="msg"></p>
+        <div id="flip-history"></div>
       </div>
     </section>
     <section id="tab-markets" hidden>
@@ -90,6 +110,7 @@
         <button>1</button><button>2</button><button>3</button><button id="markets-qty-ok">OK</button>
         <button class="wide">0</button><button class="wide">00</button>
       </div>
+      <p class="typing-hint" hidden>Teclado ligado: os números não vão ao jogo · Enter: sai</p>
       <p id="markets-status" class="status"></p>
       <p id="markets-note" class="status note"></p>
       <div id="markets"></div>

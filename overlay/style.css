@@ -91,6 +91,10 @@ tr.clickable { cursor: pointer; }
   font-variant-numeric: tabular-nums; cursor: pointer; min-height: 1.4em;
 }
 .field.active { border-color: #c8aa6e; box-shadow: 0 0 0 1px #c8aa6e; }
+/* Typing with the real keyboard: the field being typed into is lit, the hint says how to stop. */
+body.typing .field.active, body.typing #markets-qty { border-color: #f0d890; box-shadow: 0 0 0 2px #f0d890; background: rgba(240, 216, 144, 0.12); }
+.typing-hint { margin: 0 0 6px; font-size: 12px; color: #f0d890; }
+.typing-hint[hidden] { display: none; }
 
 .keypad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .keypad button {
@@ -105,6 +109,7 @@ tr.clickable { cursor: pointer; }
 .msg.err { color: #e07a5f; }
 
 .flip-row { gap: 6px; }
+.flip-row[hidden] { display: none; }
 .flip-side { width: 52px; font-size: 12px; opacity: 0.9; }
 .field.qty { min-width: 44px; }
 .flip-result { text-align: center; min-height: 64px; }
@@ -122,7 +127,7 @@ tr.clickable { cursor: pointer; }
 #markets-qty { min-width: 40px; padding: 2px 6px; font-size: 12px; }
 #markets-qty.dim { opacity: 0.5; }
 .keypad[data-target=markets] { margin-top: 6px; }
-.keypad #markets-qty-ok { background: rgba(200, 170, 110, 0.35); font-weight: 600; }
+.keypad #markets-qty-ok, .keypad #flip-ok { background: rgba(200, 170, 110, 0.35); font-weight: 600; }
 /* Six columns in a 460 px window: tighter cells, shorter names (the full name is in the tooltip row). */
 #markets td, #markets th { padding: 4px 3px; }
 #markets td { font-size: 12px; }
@@ -131,3 +136,19 @@ tr.clickable { cursor: pointer; }
 
 .titlebar .toggle { -webkit-app-region: no-drag; }
 .titlebar .toggle button { padding: 1px 8px; font-size: 11px; }
+
+/* Flip history: save button under the result, records below the calculator. */
+.flip-save-row { justify-content: space-between; }
+.action {
+  padding: 5px 12px; background: rgba(200, 170, 110, 0.35); border: 1px solid #c8aa6e; border-radius: 4px;
+  color: inherit; font: inherit; font-weight: 600; cursor: pointer;
+}
+.action:hover { background: rgba(200, 170, 110, 0.5); }
+.history { border-top: 1px solid rgba(200, 170, 110, 0.25); padding-top: 6px; }
+.history-title { margin: 0 0 4px; }
+#flip-save-msg { color: #7fc97f; }
+#flip-save-msg.err { color: #e07a5f; }
+#flip-history td, #flip-history th { padding: 3px; font-size: 12px; }
+#flip-history .name { max-width: 100px; }
+#flip-history .del { cursor: pointer; opacity: 0.5; }
+#flip-history .del:hover { opacity: 1; color: #e07a5f; }

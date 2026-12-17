@@ -221,11 +221,13 @@ export function parseBook(passes) {
 
 // A stored read is usable when its order list belongs to its pair (reads saved before the check
 // existed carry no flag, so it is worked out again), and whose best bid is not above its best ask.
+// forced: the player said the list is not the previous pair's (the button under the warning).
 export function usableRead(book) {
   const mk = book.market && price(book.market);
   const first = book.available?.[0]?.price;
   const ask = book.available?.find(r => r.price != null)?.price, bid = book.competing?.find(r => r.price != null)?.price;
-  return !book.stale && !(mk && first && Math.abs(first / mk - 1) > 0.25) && !(ask && bid && ask < bid);
+  const ownList = book.forced || (!book.stale && !(mk && first && Math.abs(first / mk - 1) > 0.25));
+  return ownList && !(ask && bid && ask < bid);
 }
 
 // OCR'd item name -> GGG id. names: Map(id -> name) or [id, name] pairs (one id may have names in

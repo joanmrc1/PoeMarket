@@ -143,6 +143,11 @@ test('an order list left over from the previous pair is flagged, and such reads 
   assert.equal(usableRead(parseBook(fixture('div-high').passes.slice(1))), true);
 });
 
+test('a read the player confirmed is not the previous pair is used, flag or no flag', () => {
+  const { stale, ...b } = parseBook(fixture('stale').passes.slice(1));
+  assert.equal(usableRead({ ...b, forced: true }), true);
+});
+
 test('a read whose best bid is above its best ask is not used', () => {
 
   const b = parseBook(div.passes.slice(1));

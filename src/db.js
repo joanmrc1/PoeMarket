@@ -71,7 +71,19 @@ export function openDb(file = 'data/poemarket.db') {
       want TEXT NOT NULL, have TEXT NOT NULL, book TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS book_reads_game_ts ON book_reads (game, league, ts);
+    -- Flips saved from the Flip tab (src/flips.js), as they were on screen. Item null = typed by hand.
+    CREATE TABLE IF NOT EXISTS flip_log (
+      id INTEGER PRIMARY KEY, ts TEXT NOT NULL, game TEXT NOT NULL, league TEXT NOT NULL,
+      item_id TEXT, item_name TEXT,
+      buy_amount REAL NOT NULL, buy_currency TEXT NOT NULL, buy_qty REAL NOT NULL,
+      sell_amount REAL NOT NULL, sell_currency TEXT NOT NULL, sell_qty REAL NOT NULL,
+      margin REAL NOT NULL, profit_div REAL NOT NULL, profit_buy REAL NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS flip_log_game_ts ON flip_log (game, league, ts);
   `);
+  // Cross-currency flips: the sell currency traded back into the buy currency (null = not typed).
+  const flipCols = db.prepare('PRAGMA table_info(flip_log)').all().map(c => c.name);
+  for (const c of ['back_give', 'back_get']) if (!flipCols.includes(c)) db.exec(`ALTER TABLE flip_log ADD COLUMN ${c} REAL`);
   return db;
 }
 

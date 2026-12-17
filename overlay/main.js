@@ -10,6 +10,7 @@ import { leagues, currentDrops } from '../src/drops.js';
 import { logTag } from '../src/collector.js';
 import { detectGame } from '../src/games.js';
 import { perDivine, flipResult } from '../src/flip.js';
+import { saveFlip, listFlips, deleteFlip, dayTotalDiv } from '../src/flips.js';
 import { candidates, hourRates, baseSpreads, byProfitPerHour, pairMedian, withBook, BASES } from '../src/candidates.js';
 import { namesOf, fallbackName, aliasesOf, displayNames, translateEnglish } from '../src/names.js';
 import { locatePanel, parseBook, resolveName, quoteOf, usableRead, staleByMedian } from '../src/book.js';
@@ -26,16 +27,32 @@ ipcMain.handle('drops', (_e, { game, league }) => {
   return { ...res, drops, lastRun: lastRun(game, league) };
 });
 // Flip calculator: the math lives in src/flip.js (the page is a plain script and can't import it).
-ipcMain.handle('flip', (_e, { game, league, buy, sell }) => {
+ipcMain.handle('flip', (_e, { game, league, buy, sell, back }) => {
   const rates = perDivine(lastPrices(db, league, game));
   const ratesTs = db.prepare("SELECT MAX(ts) AS ts FROM prices WHERE game = ? AND league = ? AND item_id IN ('chaos', 'exalted')")
     .get(game, league).ts ?? null;
   try {
-    return { rates, ratesTs, result: flipResult(buy, sell, rates) };
+    return { rates, ratesTs, result: flipResult(buy, sell, rates, back) };
   } catch (e) {
     return { rates, ratesTs, error: e.message };
   }
 });
+
+// Flip history: the flip on screen, saved with the button under the result.
+// dayStart: the page's local midnight, for the day's total.
+function flipHistory(game, league, dayStart) {
+  return { list: listFlips(db, game, league), dayDiv: dayTotalDiv(db, game, league, new Date(dayStart)) };
+}
+ipcMain.handle('flip-save', (_e, { game, league, item, buy, sell, back, dayStart }) => {
+  try {
+    saveFlip(db, { game, league, item, buy, sell, back }, perDivine(lastPrices(db, league, game)));
+    return flipHistory(game, league, dayStart);
+  } catch (e) {
+    return { ...flipHistory(game, league, dayStart), error: e.message };
+  }
+});
+ipcMain.handle('flip-history', (_e, { game, league, dayStart }) => flipHistory(game, league, dayStart));
+ipcMain.handle('flip-delete', (_e, { game, league, id, dayStart }) => { deleteFlip(db, id); return flipHistory(game, league, dayStart); });
 
 // The game and league the page shows; a book read with F2 is saved under them.
 let context = null;
@@ -109,46 +126,75 @@ function namesFor(game) {
   return tradedNames[game];
 }
 
+// The order list looks like the previous pair's. The check can be wrong, so the page offers a
+// button to use the read anyway (staleRead keeps it until then; a new F2 replaces it).
+class StaleRead extends Error {}
+const STALE = 'A lista de ordens parece ainda ser do item anterior (o jogo atualiza ela depois dos nomes). Espere ela mudar e aperte F2 de novo.';
+let staleRead = null;
+
+const sendBook = msg => { win.webContents.send('book', msg); win.showInactive(); };
+
+// A parsed book -> resolved, checked against the GGG median, saved and sent to the page.
+// force: the player confirmed the list is this pair's, so the stale checks are skipped.
+function useRead({ game, league, book, t0 }, force = false) {
+  if (book.stale && !force) throw new StaleRead(STALE);
+  const names = namesFor(game);
+  const want = resolveName(book.wantName, names.match), have = resolveName(book.haveName, names.match);
+  if (!want || !have) throw new Error(`Não reconheci os itens ("${book.wantName ?? '?'}" / "${book.haveName ?? '?'}").`);
+  // GGG median of the last 24h for the same pair, to compare.
+  const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+  const rows = db.prepare('SELECT * FROM cx_markets WHERE game = ? AND league = ? AND hour_ts >= ? AND ((item_a = ? AND item_b = ?) OR (item_a = ? AND item_b = ?))')
+    .all(game, league, since, want, have, have, want);
+  const ggg = pairMedian(rows, want, have);
+  const issues = [...book.issues];
+  // Without the market ratio (the order popup may cover it) the median checks the list instead.
+  if (!book.market) {
+    if (!ggg && !force) throw new Error('O popup de ordens cobre o Market Ratio e a GGG não tem mediana desse par para conferir a lista. Mova o popup para baixo e aperte F2 de novo.');
+    if (!force && staleByMedian(book, ggg)) throw new StaleRead(STALE);
+    issues.push(ggg && !force ? 'Market Ratio coberto pelo popup: lista conferida contra a mediana GGG 24h' : 'Market Ratio coberto pelo popup');
+  }
+  if (force) issues.push('lista confirmada por você');
+  const ts = new Date().toISOString();
+  const { wantName, haveName, stale, ...rest } = { ...book, issues, ...(force && { forced: true }) };
+  db.prepare('INSERT INTO book_reads (game, league, ts, want, have, book) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(game, league, ts, want, have, JSON.stringify(rest));
+  sendBook({ ts, ms: Date.now() - t0, want, have, wantName: names.display.get(want), haveName: names.display.get(have), ggg, ...rest });
+}
+
 let reading = false;
 async function readBook() {
   if (reading || !context) return;
   reading = true;
+  staleRead = null;
   const t0 = Date.now();
-  const send = msg => { win.webContents.send('book', msg); win.showInactive(); };
-  send({ reading: true });
+  sendBook({ reading: true });
+  let read;
   try {
     const { game, league } = context;
     const file = await captureScreen();
     const where = locatePanel((await ocr(file)).passes[0].words);
     if (!where) throw new Error('Não achei o livro na tela. Abra o Currency Exchange (Casa de Câmbio) com a lista de ordens (Available / Competing Trades, ou Trocas Disponíveis / Concorrentes) aparecendo.');
-    const book = parseBook((await ocr(file, where.passes)).passes);
-    const STALE = 'A lista de ordens ainda é do item anterior (o jogo atualiza ela depois dos nomes). Espere ela mudar e aperte F2 de novo.';
-    if (book.stale) throw new Error(STALE);
-    const names = namesFor(game);
-    const want = resolveName(book.wantName, names.match), have = resolveName(book.haveName, names.match);
-    if (!want || !have) throw new Error(`Não reconheci os itens ("${book.wantName ?? '?'}" / "${book.haveName ?? '?'}").`);
-    // GGG median of the last 24h for the same pair, to compare.
-    const since = new Date(Date.now() - 24 * 3600_000).toISOString();
-    const rows = db.prepare('SELECT * FROM cx_markets WHERE game = ? AND league = ? AND hour_ts >= ? AND ((item_a = ? AND item_b = ?) OR (item_a = ? AND item_b = ?))')
-      .all(game, league, since, want, have, have, want);
-    const ggg = pairMedian(rows, want, have);
-    // Without the market ratio (the order popup may cover it) the median checks the list instead.
-    if (!book.market) {
-      if (!ggg) throw new Error('O popup de ordens cobre o Market Ratio e a GGG não tem mediana desse par para conferir a lista. Mova o popup para baixo e aperte F2 de novo.');
-      if (staleByMedian(book, ggg)) throw new Error(STALE);
-      book.issues.push('Market Ratio coberto pelo popup: lista conferida contra a mediana GGG 24h');
-    }
-    const ts = new Date().toISOString();
-    const { wantName, haveName, stale, ...rest } = book;
-    db.prepare('INSERT INTO book_reads (game, league, ts, want, have, book) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(game, league, ts, want, have, JSON.stringify(rest));
-    send({ ts, ms: Date.now() - t0, want, have, wantName: names.display.get(want), haveName: names.display.get(have), ggg, ...rest });
+    read = { game, league, book: parseBook((await ocr(file, where.passes)).passes), t0 };
+    useRead(read);
   } catch (e) {
-    send({ error: e.message, ms: Date.now() - t0 });
+    if (e instanceof StaleRead) staleRead = read;
+    sendBook({ error: e.message, stale: e instanceof StaleRead, ms: Date.now() - t0 });
   } finally {
     reading = false;
   }
 }
+
+// "Não é: usar esta leitura" under the stale warning.
+ipcMain.handle('book-force', () => {
+  if (!staleRead || reading) return;
+  const read = staleRead;
+  staleRead = null;
+  try {
+    useRead(read, true);
+  } catch (e) {
+    sendBook({ error: e.message, ms: Date.now() - read.t0 });
+  }
+});
 
 // Asks Windows which game is running (by executable folder) and tells the page. Null when none is.
 function detectRunningGame() {
@@ -199,12 +245,51 @@ function createWindow() {
   // 'screen-saver' sits above borderless-fullscreen game windows.
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true);
-  win.setContentProtection(true); // left out of screen captures, so F2 reads the game, not the overlay
+  // Left out of screen captures, so F2 reads the game, not the overlay.
+  // POEMARKET_CAPTURE=1 shows it in screenshots instead (F2 may then misread).
+  win.setContentProtection(process.env.POEMARKET_CAPTURE !== '1');
   win.loadFile(path.join(here, 'index.html'));
 }
 
+// Typing into a field: the overlay never takes focus (the game would minimize), so while a field
+// is being typed into, the number keys are taken as global shortcuts and sent to the page.
+// They go back to the game on Enter/Esc (the page stops), when the overlay hides, or after a pause.
+const TYPING_KEYS = {
+  ...Object.fromEntries([...'0123456789'].flatMap(d => [[d, d], [`num${d}`, d]])),
+  '.': '.', ',': '.', numdec: '.', Backspace: 'back', Delete: 'clear',
+  Tab: 'tab', Enter: 'enter', Escape: 'enter',
+};
+const TYPING_IDLE_MS = 15_000;
+let typingTimer = null;
+
+function stopTyping() {
+  if (!typingTimer) return;
+  clearTimeout(typingTimer);
+  typingTimer = null;
+  for (const key of Object.keys(TYPING_KEYS)) globalShortcut.unregister(key);
+  if (!win.isDestroyed()) win.webContents.send('typing', false);
+}
+
+function armTypingTimer() {
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(stopTyping, TYPING_IDLE_MS);
+}
+
+function startTyping() {
+  if (!typingTimer) {
+    for (const [key, k] of Object.entries(TYPING_KEYS)) {
+      globalShortcut.register(key, () => { armTypingTimer(); win.webContents.send('typing-key', k); });
+    }
+  }
+  armTypingTimer();
+  win.webContents.send('typing', true);
+}
+
+ipcMain.on('typing', (_e, on) => (on ? startTyping() : stopTyping()));
+
 function toggle() {
   if (win.isVisible()) {
+    stopTyping();
     win.hide();
   } else {
     win.showInactive();
