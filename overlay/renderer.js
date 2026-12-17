@@ -161,6 +161,14 @@ window.poe.onTypingKey(k => {
   applyKey(typingTarget, k);
 });
 
+// Done typing on a click anywhere but a field or a keypad, or when the mouse leaves the overlay
+// (on its way to click in the game, which the overlay cannot see).
+const KEEPS_TYPING = '[data-flip], .keypad, #markets-qty';
+document.addEventListener('click', e => {
+  if (typingTarget && !e.target.closest(KEEPS_TYPING)) window.poe.typing(false);
+});
+document.documentElement.addEventListener('mouseleave', () => { if (typingTarget) window.poe.typing(false); });
+
 // ---- Order book read from the screen (F2, src/book.js) ----
 
 // Ratios as the game writes them: "1 : 11.67", "11 : 1". Two decimals, like the panel.
@@ -195,11 +203,13 @@ function renderBook(msg) {
       el('b', { textContent: `${msg.wantName} ← ${msg.haveName}` }),
       el('span', { className: 'dim small', textContent: ` · lido ${hhmm(msg.ts)} (${(msg.ms / 1000).toFixed(1)} s)` }),
     ]),
+    ...(msg.unused ? [el('p', { className: 'msg err', textContent: 'Esta leitura não vai para a aba Mercados: o melhor disponível ficou abaixo do melhor concorrente, então algum preço foi mal lido. Aperte F2 de novo.' })] : []),
     ...lines.map(t => el('p', { className: 'small', textContent: t })),
     table(['Disponível', 'Estoque', 'Concorrente', 'Estoque'], Array.from({ length: rows }, (_, i) => ({
       cells: [...cell(msg.available[i]), ...cell(msg.competing[i])].map((t, j) => [t, j % 2 ? 'num dim' : 'num']),
     }))),
-    el('p', { className: 'dim small', textContent: '"?" = não deu para ler com certeza · "+" = soma do resto do livro · a aba Mercados usa esta leitura por 1h'
+    el('p', { className: 'dim small', textContent: '"?" = não deu para ler com certeza · "+" = soma do resto do livro'
+      + (msg.unused ? ' · leitura descartada pela aba Mercados' : ' · a aba Mercados usa esta leitura por 1h')
       + (msg.issues.length ? ` · ${msg.issues.join(' · ')}` : '') }),
   );
 }
