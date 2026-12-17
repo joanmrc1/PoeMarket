@@ -13,8 +13,8 @@ export const BASES = {
 const BASE_OF = new Map(Object.entries(BASES).map(([k, v]) => [v, k]));
 
 // Value at fraction q of the sorted list, picked (not interpolated): q = 0.25 is the worst quarter.
-const quantile = (xs, q) => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) * q)];
-const median = xs => {
+export const quantile = (xs, q) => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) * q)];
+export const median = xs => {
   const s = [...xs].sort((a, b) => a - b);
   const m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
