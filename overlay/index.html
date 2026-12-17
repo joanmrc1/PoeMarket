@@ -22,6 +22,7 @@
     <button class="tab active" data-tab="drops">Oportunidades</button>
     <button class="tab" data-tab="flip">Flip</button>
     <button class="tab" data-tab="markets">Mercados</button>
+    <button class="tab" data-tab="giro">Giro</button>
   </nav>
   <main>
     <section id="tab-drops">
@@ -126,6 +127,45 @@
       <p id="markets-status" class="status"></p>
       <p id="markets-note" class="status note"></p>
       <div id="markets"></div>
+    </section>
+    <section id="tab-giro" hidden>
+      <div class="row">
+        <span class="dim small">Comprar barato e vender caro no mesmo par, para um ganho fixo por volta</span>
+      </div>
+      <div class="row flip-row" title="Quanto você quer ganhar em cada volta (compra + venda). Fica guardado">
+        <span class="flip-side">Alvo</span>
+        <span class="field qty" data-giro="target"></span>
+        <div class="toggle" id="giro-target-cur">
+          <button data-v="chaos">c</button><button data-v="exalted">ex</button>
+        </div>
+        <span class="dim small">por volta</span>
+      </div>
+      <div id="giro-calc" class="form">
+        <div id="giro-head" class="flip-head"></div>
+        <div class="row flip-row">
+          <span class="flip-side">Compra</span>
+          <span class="field" data-giro="buy"></span>
+          <span class="dim" data-giro-unit></span>
+          <span class="flip-side flip-lot">Venda</span>
+          <span class="field" data-giro="sell"></span>
+          <span class="dim" data-giro-unit></span>
+        </div>
+        <div class="row flip-row" title="Quantas unidades em cada volta. Vazio (auto): o menor lote que alcança o alvo">
+          <span class="flip-side">Qtd</span>
+          <span class="field qty" data-giro="qty"></span>
+          <span class="dim">un.</span>
+        </div>
+        <p class="typing-hint" hidden>Teclado ligado: os números não vão ao jogo · Tab: próximo · Enter: sai</p>
+        <div class="keypad" data-target="giro">
+          <button>7</button><button>8</button><button>9</button><button data-k="back">⌫</button>
+          <button>4</button><button>5</button><button>6</button><button data-k="clear">C</button>
+          <button>1</button><button>2</button><button>3</button><button>.</button>
+          <button class="wide">0</button><button class="wide" id="giro-ok">OK</button>
+        </div>
+        <div id="giro-result" class="flip-result"></div>
+      </div>
+      <p id="giro-status" class="status"></p>
+      <div id="giro-pairs"></div>
     </section>
   </main>
   <script src="renderer.js"></script>

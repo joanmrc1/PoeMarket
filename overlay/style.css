@@ -171,3 +171,10 @@ body.typing .field.active, body.typing #markets-qty { border-color: #f0d890; box
   color: inherit; font: inherit; font-size: 11px; cursor: pointer;
 }
 .copy:hover { background: rgba(200, 170, 110, 0.2); }
+
+/* Giro: the pairs under the calculator, like the Markets list. */
+#giro-pairs td, #giro-pairs th { padding: 4px 3px; }
+#giro-pairs td { font-size: 12px; }
+#giro-pairs .name { max-width: 160px; }
+#giro-calc { margin-bottom: 8px; }
+#giro-status .action { margin-left: 6px; }

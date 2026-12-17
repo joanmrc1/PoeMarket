@@ -62,6 +62,7 @@ function setGame(g) {
   localStorage.setItem('game', g);
   league = localStorage.getItem(`league:${g}`);
   resetFlip(); // each game trades in its own currencies
+  giro.item = null;
   renderGames();
   refresh();
 }
@@ -119,6 +120,7 @@ const freshInput = (v, k, decimal) => {
 };
 
 function applyKey(target, k) {
+  if (target === 'giro') return giroKey(k);
   // Qtd in the Flip tab is the Markets' Qtd: one value, typed from either tab.
   if (target === 'markets' || flip.field === 'lot') {
     marketOpts.qty = freshInput(marketOpts.qty, k, false);
@@ -158,6 +160,11 @@ window.poe.onTypingKey(k => {
   if (!typingTarget) return;
   if (k === 'enter') return window.poe.typing(false);
   if (k === 'tab') {
+    if (typingTarget === 'giro') {
+      giro.field = GIRO_FIELDS[(GIRO_FIELDS.indexOf(giro.field) + 1) % GIRO_FIELDS.length];
+      fresh = true;
+      return renderGiro();
+    }
     if (typingTarget !== 'flip') return;
     { const fs = flipFields(); flip.field = fs[(fs.indexOf(flip.field) + 1) % fs.length]; }
     fresh = true;
@@ -168,7 +175,7 @@ window.poe.onTypingKey(k => {
 
 // Done typing on a click anywhere but a field or a keypad, or when the mouse leaves the overlay
 // (on its way to click in the game, which the overlay cannot see).
-const KEEPS_TYPING = '[data-flip], .keypad, #markets-qty';
+const KEEPS_TYPING = '[data-flip], [data-giro], .keypad, #markets-qty';
 document.addEventListener('click', e => {
   if (typingTarget && !e.target.closest(KEEPS_TYPING)) window.poe.typing(false);
 });
@@ -228,6 +235,7 @@ const BASE_IDS = ['Currency/CurrencyRerollRare', 'Currency/CurrencyAddModToRare'
 const BASE_KEY = Object.fromEntries(BASE_IDS.map((id, i) => [id, ['chaos', 'exalted', 'divine'][i]]));
 
 window.poe.onBook(msg => {
+  if (giroTakes(msg)) return giroBook(msg);
   showTab('flip');
   renderBook(msg);
   if (msg.want) {
@@ -601,6 +609,7 @@ for (const b of $$('#markets-bases button')) {
     if (next.length < 2) return; // a flip needs a currency to buy in and another to sell in
     localStorage.setItem(`marketBases:${game}`, BASE_KEYS.filter(x => next.includes(x)).join(','));
     refreshMarkets();
+    refreshGiro();
   };
 }
 
@@ -629,6 +638,155 @@ async function refreshMarkets() {
   renderMarkets(res);
 }
 
+// ---- Giro: buy a cheap currency low and sell it high in the same pair (src/giro.js) ----
+
+// The pair on the calculator; prices in base per unit, as typed or read. src: where they came from.
+const giro = { item: null, base: null, name: '', buy: '', sell: '', qty: '', field: 'buy', src: null, readTs: null, maxUnits: 100000 };
+const GIRO_FIELDS = ['target', 'buy', 'sell', 'qty'];
+let giroList = [], giroRates = {};
+// The gain wanted per round, per game: 5 ex in PoE2, 1 c in PoE1 until changed.
+const giroTarget = () => JSON.parse(localStorage.getItem(`giroTarget:${game}`) ?? 'null')
+  ?? (game === 'poe2' ? { amount: '5', cur: 'exalted' } : { amount: '1', cur: 'chaos' });
+const saveGiroTarget = t => localStorage.setItem(`giroTarget:${game}`, JSON.stringify(t));
+const activeTab = () => $('.tab.active')?.dataset.tab;
+const GIRO_ERRORS = {
+  'sem-diferenca': 'Compra ≥ venda: este par não dá giro agora.',
+  'acima-do-teto': 'Para esse alvo o lote passaria do volume de uma hora do par. Baixe o alvo ou escolha um par com mais volume.',
+  'sem-cotacao': 'Sem cotação das moedas nesta liga.',
+};
+
+function giroKey(k) {
+  if (giro.field === 'target') {
+    const t = giroTarget();
+    saveGiroTarget({ ...t, amount: freshInput(t.amount, k, true) });
+  } else {
+    giro[giro.field] = freshInput(giro[giro.field], k, giro.field !== 'qty');
+    if (giro.field !== 'qty') giro.src = 'typed';
+  }
+  updateGiro();
+}
+
+function renderGiro(res) {
+  const t = giroTarget();
+  for (const f of $$('[data-giro]')) {
+    const k = f.dataset.giro;
+    f.textContent = k === 'target' ? t.amount : k === 'qty' ? giro.qty || 'auto' : giro[k];
+    f.classList.toggle('active', k === giro.field);
+    if (k === 'qty') f.classList.toggle('dim', !giro.qty);
+  }
+  for (const b of $$('#giro-target-cur button')) b.classList.toggle('active', b.dataset.v === t.cur);
+  for (const u of $$('[data-giro-unit]')) u.textContent = giro.base ? `${CUR[giro.base]} cada` : '';
+  $('#giro-head').replaceChildren(giro.item
+    ? el('b', { className: 'flip-name', textContent: `${giro.name} ↔ ${CUR[giro.base]}` })
+    : el('p', { className: 'dim small', textContent: 'Escolha um par na lista abaixo ou leia o livro de um par com F2.' }));
+  if (res) $('#giro-result').replaceChildren(...giroResult(res));
+}
+
+// The two orders to type, or why there are none, and where the prices came from.
+function giroResult({ order, targetBase, error }) {
+  const where = el('p', { className: 'dim small', textContent: giro.src === 'book'
+    ? `Preços do livro lido às ${hhmm(giro.readTs)} (F2).`
+    : giro.src === 'ggg' ? 'Preços típicos da GGG (24h): leia o livro com F2 antes de pôr as ordens.' : 'Preços digitados.' });
+  const err = error ?? order?.error;
+  if (err) return [el('p', { className: 'msg err', textContent: GIRO_ERRORS[err] ?? err }), where];
+  const cur = CUR[giro.base], cls = order.profit > 0 ? 'drop' : 'loss';
+  return [
+    el('p', {}, [
+      `Compre ${order.units} ${giro.name} por `, el('b', { textContent: `${order.pay} ${cur}` }),
+      ` → venda ${order.units} por `, el('b', { textContent: `${order.get} ${cur}` }),
+      ' = ', el('b', { className: cls, textContent: `${order.profit > 0 ? '+' : ''}${order.profit} ${cur}` }),
+    ]),
+    el('p', { className: 'dim small', textContent: `margem ${signedPct(order.margin)} · capital preso ${order.capital} ${cur}`
+      + ` · alvo ${fmt2(targetBase)} ${cur}` + (order.profit < targetBase - 1e-9 ? ' · abaixo do alvo com essa Qtd' : '') }),
+    where,
+  ];
+}
+
+let giroSeq = 0;
+async function updateGiro() {
+  renderGiro();
+  if (!league) return;
+  const t = giroTarget();
+  if (!giro.item) return $('#giro-result').replaceChildren();
+  if (!(Number(giro.buy) > 0 && Number(giro.sell) > 0 && Number(t.amount) > 0)) {
+    return $('#giro-result').replaceChildren(el('p', { className: 'dim', textContent: 'Digite o alvo e os preços de compra e de venda.' }));
+  }
+  const seq = ++giroSeq;
+  const res = await window.poe.giro(game, league, { base: giro.base, buy: Number(giro.buy), sell: Number(giro.sell),
+    target: Number(t.amount), targetCur: t.cur, qty: Number(giro.qty) || 0, maxUnits: giro.maxUnits });
+  if (seq === giroSeq) renderGiro(res);
+}
+
+function openGiro(p, prices) {
+  Object.assign(giro, { item: p.item, base: p.base, name: p.name, field: 'buy', maxUnits: p.volHour ? Math.ceil(p.volHour) : 100000, ...prices });
+  showTab('giro');
+  updateGiro();
+}
+
+async function refreshGiro() {
+  if (!league) return;
+  const { lastHour, rates, list } = await window.poe.giroPairs(game, league, basesFor(game));
+  giroList = list;
+  giroRates = rates ?? {};
+  $('#giro-status').textContent = lastHour ? `Pares das últimas 24h até ${hhmm(Date.parse(lastHour) + 3600_000)} · por volume` : 'Sem dados da GGG nesta liga ainda.';
+  const p3 = x => String(+x.toPrecision(3));
+  $('#giro-pairs').replaceChildren(table(['Moeda', 'Base', 'Média', 'Oscila 24h', 'Vol/h'], list.map(p => ({
+    title: `${p.name} em ${CUR[p.base]}: média por hora entre ${p3(p.low)} e ${p3(p.high)} ${CUR[p.base]} na maior parte do dia`
+      + ` (${p.hours} horas) · a diferença real de compra e venda vem do livro: leia com F2 · clique para abrir na calculadora`,
+    onclick: () => openGiro(p, { buy: p3(p.low), sell: p3(p.high), qty: '', src: 'ggg', readTs: null }),
+    cells: [
+      [p.name, 'name'], [CUR[p.base], 'dim'], [`${p3(p.price)} ${CUR[p.base]}`, 'num'],
+      [`${p3(p.low)}–${p3(p.high)}`, 'num dim'], [Math.round(p.volHour).toLocaleString('pt-BR'), 'num'],
+    ],
+  }))));
+}
+
+// A book read (F2) of a pair: which side is the currency and which the base. The pair from the list
+// when it is there; otherwise a currency against a base, or the cheaper of two bases.
+function giroPairOf(msg) {
+  const listed = giroList.find(p => (p.item === msg.want && BASES_ID[p.base] === msg.have) || (p.item === msg.have && BASES_ID[p.base] === msg.want));
+  if (listed) return listed;
+  const [w, h] = [BASE_KEY[msg.want], BASE_KEY[msg.have]];
+  if (h && !w) return { item: msg.want, name: msg.wantName, base: h };
+  if (w && !h) return { item: msg.have, name: msg.haveName, base: w };
+  if (w && h && giroRates[w] && giroRates[h]) return giroRates[w] > giroRates[h] ? { item: msg.want, name: msg.wantName, base: h } : { item: msg.have, name: msg.haveName, base: w };
+  return null;
+}
+const BASES_ID = Object.fromEntries(Object.entries(BASE_KEY).map(([id, k]) => [k, id]));
+
+// Buy at the top of the orders, sell at the top of the offers, in base per unit (as bookQuote in src/giro.js).
+function giroQuote(msg, p) {
+  const top = rows => rows?.find(r => r.price != null)?.price ?? null;
+  const offer = top(msg.available), order = top(msg.competing);
+  if (msg.want === p.item) return { buy: order, sell: offer };
+  return { buy: offer ? 1 / offer : null, sell: order ? 1 / order : null };
+}
+
+// F2 goes to the Giro tab when it is open, or when the book is of a pair on its list.
+const giroTakes = msg => activeTab() === 'giro' || (msg.want && giroList.some(p => p === giroPairOf(msg)));
+
+function giroBook(msg) {
+  showTab('giro');
+  const status = $('#giro-status');
+  if (msg.reading) return (status.textContent = 'Lendo o livro…');
+  if (msg.error) {
+    status.textContent = msg.error;
+    if (msg.stale) status.append(' ', el('button', { className: 'action', textContent: 'Não é: usar esta leitura', onclick: () => window.poe.bookForce() }));
+    return;
+  }
+  refreshMarkets(); // the read also re-prices the markets
+  const p = giroPairOf(msg);
+  if (!p) return (status.textContent = 'Esta leitura não é de uma moeda contra c, ex ou div.');
+  const q = giroQuote(msg, p);
+  const p4 = x => (x ? String(+x.toPrecision(4)) : ''); // a read is exact: keep the digits a narrow spread needs
+  status.textContent = `Livro lido às ${hhmm(msg.ts)}.`;
+  openGiro({ ...p, name: p.name ?? msg.wantName }, { buy: p4(q.buy), sell: p4(q.sell), src: 'book', readTs: msg.ts });
+}
+
+$('#giro-ok').onclick = () => window.poe.typing(false);
+for (const f of $$('[data-giro]')) f.onclick = () => { giro.field = f.dataset.giro; renderGiro(); startTyping('giro'); };
+for (const b of $$('#giro-target-cur button')) b.onclick = () => { saveGiroTarget({ ...giroTarget(), cur: b.dataset.v }); updateGiro(); };
+
 // ---- Refresh ----
 
 async function refresh() {
@@ -639,6 +797,8 @@ async function refresh() {
     await updateFlip(); // rates may have changed
     await refreshHistory();
     await refreshMarkets();
+    await refreshGiro();
+    await updateGiro();
   } catch (e) {
     $('#status').textContent = `Erro: ${e.message}`;
   }
