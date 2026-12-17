@@ -641,7 +641,7 @@ async function refreshMarkets() {
 // ---- Giro: buy a cheap currency low and sell it high in the same pair (src/giro.js) ----
 
 // The pair on the calculator; prices in base per unit, as typed or read. src: where they came from.
-const giro = { item: null, base: null, name: '', buy: '', sell: '', qty: '', field: 'buy', src: null, readTs: null, maxUnits: 100000 };
+const giro = { item: null, base: null, name: '', buy: '', sell: '', qty: '', field: 'buy', src: null, readTs: null, ref: null, maxUnits: 100000 };
 const GIRO_FIELDS = ['target', 'buy', 'sell', 'qty'];
 let giroList = [], giroRates = {};
 // The gain wanted per round, per game: 5 ex in PoE2, 1 c in PoE1 until changed.
@@ -677,7 +677,8 @@ function renderGiro(res) {
   for (const b of $$('#giro-target-cur button')) b.classList.toggle('active', b.dataset.v === t.cur);
   for (const u of $$('[data-giro-unit]')) u.textContent = giro.base ? `${CUR[giro.base]} cada` : '';
   $('#giro-head').replaceChildren(giro.item
-    ? el('b', { className: 'flip-name', textContent: `${giro.name} ↔ ${CUR[giro.base]}` })
+    ? el('p', {}, [el('b', { className: 'flip-name', textContent: `${giro.name} ↔ ${CUR[giro.base]}` }),
+      ...(giro.ref ? [el('span', { className: 'dim small', textContent: ` · média 24h ${+giro.ref.toPrecision(3)} ${CUR[giro.base]} (referência, não é a diferença do livro)` })] : [])])
     : el('p', { className: 'dim small', textContent: 'Escolha um par na lista abaixo ou leia o livro de um par com F2.' }));
   if (res) $('#giro-result').replaceChildren(...giroResult(res));
 }
@@ -686,7 +687,7 @@ function renderGiro(res) {
 function giroResult({ order, targetBase, error }) {
   const where = el('p', { className: 'dim small', textContent: giro.src === 'book'
     ? `Preços do livro lido às ${hhmm(giro.readTs)} (F2).`
-    : giro.src === 'ggg' ? 'Preços típicos da GGG (24h): leia o livro com F2 antes de pôr as ordens.' : 'Preços digitados.' });
+    : 'Preços digitados: confira no livro (F2) antes de pôr as ordens.' });
   const err = error ?? order?.error;
   if (err) return [el('p', { className: 'msg err', textContent: GIRO_ERRORS[err] ?? err }), where];
   const cur = CUR[giro.base], cls = order.profit > 0 ? 'drop' : 'loss';
@@ -709,7 +710,7 @@ async function updateGiro() {
   const t = giroTarget();
   if (!giro.item) return $('#giro-result').replaceChildren();
   if (!(Number(giro.buy) > 0 && Number(giro.sell) > 0 && Number(t.amount) > 0)) {
-    return $('#giro-result').replaceChildren(el('p', { className: 'dim', textContent: 'Digite o alvo e os preços de compra e de venda.' }));
+    return $('#giro-result').replaceChildren(el('p', { className: 'dim', textContent: 'Leia o livro deste par com F2 para ter a compra e a venda de agora (ou digite as duas).' }));
   }
   const seq = ++giroSeq;
   const res = await window.poe.giro(game, league, { base: giro.base, buy: Number(giro.buy), sell: Number(giro.sell),
@@ -718,6 +719,8 @@ async function updateGiro() {
 }
 
 function openGiro(p, prices) {
+  // Another pair starts with its own lot: a Qtd for Wisdom is no lot for Alchemy.
+  if (p.item !== giro.item || p.base !== giro.base) giro.qty = '';
   Object.assign(giro, { item: p.item, base: p.base, name: p.name, field: 'buy', maxUnits: p.volHour ? Math.ceil(p.volHour) : 100000, ...prices });
   showTab('giro');
   updateGiro();
@@ -733,7 +736,9 @@ async function refreshGiro() {
   $('#giro-pairs').replaceChildren(table(['Moeda', 'Base', 'Média', 'Oscila 24h', 'Vol/h'], list.map(p => ({
     title: `${p.name} em ${CUR[p.base]}: média por hora entre ${p3(p.low)} e ${p3(p.high)} ${CUR[p.base]} na maior parte do dia`
       + ` (${p.hours} horas) · a diferença real de compra e venda vem do livro: leia com F2 · clique para abrir na calculadora`,
-    onclick: () => openGiro(p, { buy: p3(p.low), sell: p3(p.high), qty: '', src: 'ggg', readTs: null }),
+    // No prices from the GGG: its averages are not the spread of the book, and an order from them
+    // would show a margin that is not there. The book read (F2) or your own prices fill them.
+    onclick: () => openGiro(p, { buy: '', sell: '', qty: '', src: null, readTs: null, ref: p.price }),
     cells: [
       [p.name, 'name'], [CUR[p.base], 'dim'], [`${p3(p.price)} ${CUR[p.base]}`, 'num'],
       [`${p3(p.low)}–${p3(p.high)}`, 'num dim'], [Math.round(p.volHour).toLocaleString('pt-BR'), 'num'],
@@ -762,8 +767,9 @@ function giroQuote(msg, p) {
   return { buy: offer ? 1 / offer : null, sell: order ? 1 / order : null };
 }
 
-// F2 goes to the Giro tab when it is open, or when the book is of a pair on its list.
-const giroTakes = msg => activeTab() === 'giro' || (msg.want && giroList.some(p => p === giroPairOf(msg)));
+// F2 goes to the Giro only while its tab is open: on the Flip or Mercados tab a read of a cheap
+// currency is a Flip read (most traded currencies are on both lists).
+const giroTakes = () => activeTab() === 'giro';
 
 function giroBook(msg) {
   showTab('giro');
@@ -775,12 +781,14 @@ function giroBook(msg) {
     return;
   }
   refreshMarkets(); // the read also re-prices the markets
+  // The list on screen did not match the Market Ratio: likely still the previous pair's book.
+  if (msg.unused) return (status.textContent = 'A lista lida não confere com o Market Ratio (talvez ainda fosse a do par anterior). Espere a lista atualizar e aperte F2 de novo.');
   const p = giroPairOf(msg);
   if (!p) return (status.textContent = 'Esta leitura não é de uma moeda contra c, ex ou div.');
   const q = giroQuote(msg, p);
   const p4 = x => (x ? String(+x.toPrecision(4)) : ''); // a read is exact: keep the digits a narrow spread needs
   status.textContent = `Livro lido às ${hhmm(msg.ts)}.`;
-  openGiro({ ...p, name: p.name ?? msg.wantName }, { buy: p4(q.buy), sell: p4(q.sell), src: 'book', readTs: msg.ts });
+  openGiro({ ...p, name: p.name ?? msg.wantName }, { buy: p4(q.buy), sell: p4(q.sell), src: 'book', readTs: msg.ts, ref: p.price ?? null });
 }
 
 $('#giro-ok').onclick = () => window.poe.typing(false);

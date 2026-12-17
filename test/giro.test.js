@@ -35,17 +35,22 @@ test('giroPairs: an item worth more than 1 chaos is left out', () => {
   assert.equal(giroPairs(rows).some(p => p.item === FRAC), false);
 });
 
-test('giroPairs: pairs of base currencies count, the cheaper side is the item', () => {
+// Orders are whole on both sides: with div as the base, the smallest gain is 1 div. The dearer
+// currency is the item, so the gain comes in the cheaper one (a Divine for 12 c, sold for 13 c).
+test('giroPairs: in a pair of base currencies the dearer one is the item, priced in the cheaper', () => {
   const list = giroPairs(rows);
-  assert.ok(list.some(p => p.item === C && p.base === 'divine'));
-  assert.ok(list.some(p => p.item === EX && p.base === 'divine'));
+  const div = list.find(p => p.item === DIV && p.base === 'chaos');
+  assert.ok(div, 'divine priced in chaos');
+  assert.equal(div.price, 12);
+  assert.ok(list.some(p => p.item === DIV && p.base === 'exalted'));
+  assert.equal(list.some(p => p.base === 'divine'), false);
 });
 
 test('giroPairs: only the currencies picked in Mercados', () => {
   const list = giroPairs(rows, { bases: ['chaos', 'divine'] });
   assert.equal(list.some(p => p.item === ALCH), false, 'Alchemy is traded against ex');
   assert.equal(list.some(p => p.item === EX), false, 'ex is not picked');
-  assert.ok(list.some(p => p.item === C && p.base === 'divine'));
+  assert.ok(list.some(p => p.item === DIV && p.base === 'chaos'));
 });
 
 test('giroPairs: an hour with nothing traded on one side is not an average', () => {
@@ -115,4 +120,11 @@ test('bookQuote: a read of another pair is not this one', () => {
 test('latestRates: the newest hour that traded the base pairs', () => {
   near(latestRates(rows).exalted, 400);
   near(latestRates([...rows, row(9, EX, ALCH, 1500, 1000)]).chaos, 12);
+});
+
+test('giroOrder: an unreachable target over a huge cap answers at once', () => {
+  const t = performance.now();
+  assert.deepEqual(giroOrder({ buy: 1.40, sell: 1.41, target: 1e6, maxUnits: 5e7 }), { error: 'acima-do-teto' });
+  assert.deepEqual(giroOrder({ buy: 1.40, sell: 1.55, target: 5, maxUnits: 1e9 }).units, 35);
+  assert.ok(performance.now() - t < 50, 'no unit-by-unit search');
 });

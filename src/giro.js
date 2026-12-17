@@ -8,7 +8,8 @@ import { BASES, hourRates, median, quantile } from './candidates.js';
 const BASE_OF = new Map(Object.entries(BASES).map(([k, v]) => [v, k]));
 
 // rows: cx_markets rows (24h). Pairs of a currency (`Currency/*`) against a base, worth up to
-// maxChaos each in the last hour, plus the pairs of two bases (the cheaper one is the item).
+// maxChaos each in the last hour, plus the pairs of two bases (the dearer one is the item: orders
+// are whole, so priced in div the smallest gain would be 1 div; priced in chaos it is 1 c).
 // price/low/high: median, 1st and 3rd quartile of the hourly averages (base per item).
 export function giroPairs(rows, { bases = Object.keys(BASES), maxChaos = 1, limit = 30 } = {}) {
   const rates = latestRates(rows);
@@ -29,7 +30,7 @@ export function giroPairs(rows, { bases = Object.keys(BASES), maxChaos = 1, limi
       const price = median(prices), volHour = vol / prices.length;
       return { item, base, price, low: quantile(prices, 0.25), high: quantile(prices, 0.75), volHour, volDivHour: volHour * price / rates[base], hours: prices.length };
     })
-    .filter(p => rates[p.base] && rates.chaos && p.price * rates.chaos / rates[p.base] <= maxChaos + 1e-9)
+    .filter(p => rates[p.base] && rates.chaos && (BASE_OF.has(p.item) || p.price * rates.chaos / rates[p.base] <= maxChaos + 1e-9))
     .sort((a, b) => b.volDivHour - a.volDivHour)
     .slice(0, limit);
 }
@@ -48,8 +49,8 @@ function giroSide(r, rates) {
   const a = BASE_OF.get(r.item_a), b = BASE_OF.get(r.item_b);
   if (a && b) {
     if (!(rates[a] && rates[b])) return null;
-    // More units per divine = cheaper: that one is the item.
-    return rates[a] > rates[b]
+    // Fewer units per divine = dearer: that one is the item.
+    return rates[a] < rates[b]
       ? { item: r.item_a, base: b, volItem: r.vol_a, volBase: r.vol_b }
       : { item: r.item_b, base: a, volItem: r.vol_b, volBase: r.vol_a };
   }
@@ -68,7 +69,11 @@ export function giroOrder({ buy, sell, target, maxUnits, qty = 0 }) {
     return { units, pay, get, profit: get - pay, margin: get / pay - 1, capital: pay };
   };
   if (qty > 0) return at(qty);
-  for (let n = 1; n <= maxUnits; n++) {
+  // Rounding only takes away (get <= n*sell, pay >= n*buy), so no lot below target / spread can
+  // make it: start there, and give up at once when even the cap falls short.
+  const start = Math.max(1, Math.floor(target / (sell - buy)));
+  if (maxUnits * (sell - buy) < target - 1e-9) return { error: 'acima-do-teto' };
+  for (let n = start; n <= maxUnits; n++) {
     const o = at(n);
     if (o.profit >= target - 1e-9) return o;
   }

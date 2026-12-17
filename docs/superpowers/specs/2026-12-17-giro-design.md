@@ -59,11 +59,16 @@ Alchemy ↔ ex · livro lido 14:16 (F2)
  [compra] [venda] [qtd]   ← editáveis, como no Flip
 ```
 
-- **Pares:** um lado é chaos ou ex; o outro é uma moeda (`Currency/*`) que vale até 1 chaos por
-  unidade, mais os pares entre as moedas básicas (chaos↔ex, chaos↔div, ex↔div). Ordenados por
+- **Pares:** um lado é chaos, ex ou div; o outro é uma moeda (`Currency/*`) que vale até 1 chaos por
+  unidade, mais os pares entre as moedas básicas (chaos↔ex, chaos↔div, ex↔div). Num par de básicas
+  a mais cara é o item, cotada na mais barata (Divine em chaos): as ordens são inteiras, e cotado em
+  div o menor ganho possível seria 1 div. (Revisão final, 17/12.) Ordenados por
   volume por hora. Os pares seguem o seletor "Moedas" da aba Mercados.
-- **Clicar num par** abre a calculadora com a média da hora como ponto de partida; o F2 do livro
-  desse par troca pelos preços de agora (e abre a aba Giro se a leitura for de um par da lista).
+- **Clicar num par** abre a calculadora sem preços, com a média de 24h só como referência ao lado
+  do nome: as médias da GGG não são a diferença do livro, e uma ordem feita com elas mostraria uma
+  margem que não existe. O F2 do livro desse par preenche compra e venda. O F2 só vai para o Giro
+  com a aba Giro aberta (nas outras abas a leitura é do Flip: as moedas mais trocadas estão nas duas
+  listas), e uma leitura que o app marca como não confiável não troca os preços. (Revisão final, 17/12.)
 - **Calculadora:** entrada = preço de compra, preço de venda (base por unidade) e o **alvo** (valor
   + moeda, guardado entre sessões, padrão 5 ex no PoE2 e 1 c no PoE1). Saída = o **menor lote** com
   números inteiros nos dois lados cujo lucro (venda − compra) alcança o alvo, já arredondado contra
