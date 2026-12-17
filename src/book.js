@@ -214,6 +214,17 @@ export function parseBook(passes) {
       last = r.price;
     }
   }
+  // The best ask is never below the best bid. When it is, and the next row of one side sits right
+  // again, that side's first row was misread ("1 : 58" read as "1 : 8"): drop it.
+  const priced = table => tables[table].filter(r => r.price != null);
+  const [a1, a2] = priced('available'), [b1, b2] = priced('competing');
+  if (a1 && b1 && a1.price < b1.price - 1e-9) {
+    const wrong = a2 && a2.price >= b1.price - 1e-9 ? ['available', a1] : b2 && b2.price <= a1.price + 1e-9 ? ['competing', b1] : null;
+    if (wrong) {
+      issues.push(`${wrong[0]} linha ${wrong[1].row}: cruza o outro lado do livro, descartada`);
+      Object.assign(wrong[1], { ratio: null, price: null });
+    }
+  }
   const ask = tables.available.find(r => r.price != null), bid = tables.competing.find(r => r.price != null);
   if (ask && bid && ask.price < bid.price - 1e-9) issues.push('o melhor disponível está abaixo do melhor concorrente');
   return { wantName: top.wantName ?? null, haveName: top.haveName ?? null, market, ...tables, issues, stale };

@@ -158,7 +158,8 @@ function useRead({ game, league, book, t0 }, force = false) {
   const { wantName, haveName, stale, ...rest } = { ...book, issues, ...(force && { forced: true }) };
   db.prepare('INSERT INTO book_reads (game, league, ts, want, have, book) VALUES (?, ?, ?, ?, ?, ?)')
     .run(game, league, ts, want, have, JSON.stringify(rest));
-  sendBook({ ts, ms: Date.now() - t0, want, have, wantName: names.display.get(want), haveName: names.display.get(have), ggg, ...rest });
+  // unused: the Markets tab will skip this read (same check as recentReads), so the page says so.
+  sendBook({ ts, ms: Date.now() - t0, want, have, wantName: names.display.get(want), haveName: names.display.get(have), ggg, ...rest, unused: !usableRead(rest) });
 }
 
 let reading = false;

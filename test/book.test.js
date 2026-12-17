@@ -143,6 +143,30 @@ test('an order list left over from the previous pair is flagged, and such reads 
   assert.equal(usableRead(parseBook(fixture('div-high').passes.slice(1))), true);
 });
 
+// Maraketh Key for chaos (17/12), market ratio covered: available "1 : 8", "1 : 52", competing
+// "1 : 49", "1 : 48". The 8 crosses the competing side while the row under it does not: misread.
+test('a first row that crosses the other table, when the row under it does not, is dropped', () => {
+  const book = (av, cp) => [{
+    words: [
+      { t: 'Ratio', x: 544, y: 306 }, { t: 'Stock', x: 630, y: 304 },
+      { t: 'Ratio', x: 544, y: 501 }, { t: 'Stock', x: 630, y: 500 },
+      ...av.flatMap((p, i) => [{ t: '1:', x: 548, y: 329 + 23 * i }, { t: p, x: 572, y: 329 + 23 * i }]),
+      ...cp.flatMap((p, i) => [{ t: '1:', x: 548, y: 524 + 23 * i }, { t: p, x: 572, y: 524 + 23 * i }]),
+    ],
+  }];
+  const a = parseBook(book(['8', '52'], ['49', '48']));
+  assert.deepEqual(prices(a.available), [null, 52]);
+  assert.deepEqual(prices(a.competing), [49, 48]);
+  assert.ok(a.issues.some(i => /available linha 1/.test(i)));
+  assert.equal(usableRead({ ...a, forced: true }), true);
+  const c = parseBook(book(['50', '52'], ['90', '48'])); // competing side's turn
+  assert.deepEqual(prices(c.available), [50, 52]);
+  assert.deepEqual(prices(c.competing), [null, 48]);
+  const both = parseBook(book(['8', '9'], ['49', '48'])); // no row to tell which side is wrong
+  assert.deepEqual(prices(both.available), [8, 9]);
+  assert.equal(usableRead(both), false);
+});
+
 test('a read the player confirmed is not the previous pair is used, flag or no flag', () => {
   const { stale, ...b } = parseBook(fixture('stale').passes.slice(1));
   assert.equal(usableRead({ ...b, forced: true }), true);
