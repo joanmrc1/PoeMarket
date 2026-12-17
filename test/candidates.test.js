@@ -163,6 +163,24 @@ test('books read on screen re-price a market; steps without a read keep the GGG 
   assert.equal(withBook([m], (i, c) => wild[`${i}|${c}`] ?? null, { divine: 1, chaos: 11.7 })[0], m);
 });
 
+// Domínio de Dominus (17/12, 7-day window): F2 read 8.5 c to buy; GGG sold it for 1 div at the
+// start of the week and 0.5 div in the last day. The week's median sale (1 div) against today's buy
+// gave +160%, over the bound, and the read was dropped. The unread step uses the last day's price.
+test('with a 7-day window, a read step is set against the last 24h price of the step not read', () => {
+  const rows = Array.from({ length: 168 }, (_, h) => {
+    const sold = h < 144 ? 1 : 0.5; // div per item: 1 for six days, 0.5 in the last 24 hours
+    return [row(h, C, DIV, 2200, 100), row(h, C, FRAC, 120, 10), row(h, DIV, FRAC, sold * 10, 10)];
+  }).flat();
+  const m = candidates(rows, { limit: Infinity }).find(c => c.buy === 'chaos' && c.sell === 'divine');
+  assert.equal(m.sellPrice, 1);
+  assert.equal(m.recentSellPrice, 0.5);
+  assert.equal(m.recentBuyPrice, 12);
+  const [r] = withBook([m], (i, c) => (i === FRAC && c === C ? { bid: 8.5, ask: 11, ts: 't' } : null), { divine: 1, chaos: 22 });
+  assert.ok(r.live, 'the read is used');
+  assert.equal(r.live.sell, 0.5);
+  assert.ok(Math.abs(r.live.order - (0.5 * 22 / 8.5 - 1)) < 1e-9); // +29%
+});
+
 test('a re-priced market that lost its margin stays in the list, at the bottom', () => {
   const base = { buy: 'chaos', sell: 'divine', volDiv: 24000, of: 24, unitDiv: 1 };
   const list = byProfitPerHour([

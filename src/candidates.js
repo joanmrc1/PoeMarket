@@ -128,7 +128,9 @@ export function withBook(list, quote, rates) {
     // Only a read of the item's own book re-prices it. A conversion read alone would swap the
     // median of hourly margins for a ratio of medians from different hours, moving every market.
     if (legs.buy == null && legs.sell == null) return m;
-    const buy = legs.buy ?? m.buyPrice, sell = legs.sell ?? m.sellPrice;
+    // A step not read is priced over the last day, not the whole window: with 7 days, the week's
+    // median sale against today's buy mixed two markets (Domínio de Dominus 17/12: +160%, dropped).
+    const buy = legs.buy ?? m.recentBuyPrice ?? m.buyPrice, sell = legs.sell ?? m.recentSellPrice ?? m.sellPrice;
     const conv = legs.convOrder ?? rates[m.buy] / rates[m.sell];
     const ts = [q1, q2, q3].filter(Boolean).map(q => q.ts).sort()[0];
     // Same sanity bound as the GGG margins: above it, a read went wrong; keep the GGG numbers.
@@ -165,11 +167,14 @@ export function baseSpreads(rows) {
 // Filters: the gap must show in at least a quarter of the hours (recurring, not a one-off), and
 // margins above MAX_MARGIN are dropped: in the data they are typos or near-empty markets.
 export const MAX_MARGIN = 1;
+const RECENT_HOURS = 24;
 export function candidates(rows, { minMargin = 0.05, minShare = 0.25, limit = 20 } = {}) {
   const byHour = Map.groupBy(rows, r => r.hour_ts);
   const hours = byHour.size;
   const lastHour = [...byHour.keys()].sort().at(-1);
   const minHours = Math.max(3, Math.ceil(hours * minShare));
+  // The last day of the window: the prices a book read (now) is set against, see withBook.
+  const recentFrom = lastHour && new Date(Date.parse(lastHour) - RECENT_HOURS * 3600_000).toISOString();
   // item -> base -> hour -> { price: base units per item, volDiv }
   const markets = new Map();
   for (const [hour, hr] of byHour) {
@@ -189,7 +194,7 @@ export function candidates(rows, { minMargin = 0.05, minShare = 0.25, limit = 20
   for (const [item, m] of markets) {
     for (const [buy, buyHours] of m) for (const [sell, sellHours] of m) {
       if (buy === sell) continue;
-      const margins = [], buyPrices = [], sellPrices = [], unitDivs = [];
+      const margins = [], buyPrices = [], sellPrices = [], unitDivs = [], recentBuy = [], recentSell = [];
       let volDiv = 0, lastMargin = null;
       for (const [hour, b] of buyHours) {
         const s = sellHours.get(hour);
@@ -199,6 +204,7 @@ export function candidates(rows, { minMargin = 0.05, minShare = 0.25, limit = 20
         buyPrices.push(b.price);
         unitDivs.push(b.price / b.rate);
         sellPrices.push(s.price);
+        if (hour > recentFrom) { recentBuy.push(b.price); recentSell.push(s.price); }
         volDiv += Math.min(b.volDiv, s.volDiv); // the thinner side limits how much can be flipped
       }
       if (margins.length < minHours) continue;
@@ -209,6 +215,7 @@ export function candidates(rows, { minMargin = 0.05, minShare = 0.25, limit = 20
         hours: margins.length, of: hours,
         hitHours: margins.filter(x => x >= minMargin).length,
         buyPrice: median(buyPrices), sellPrice: median(sellPrices), unitDiv: median(unitDivs),
+        recentBuyPrice: recentBuy.length ? median(recentBuy) : null, recentSellPrice: recentSell.length ? median(recentSell) : null,
         volDiv, score: margin * volDiv,
       });
     }
