@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { insertCxRows } from '../src/ggg.js';
-import { baseItemsToNames, fallbackName, saveNames, missingNames, namesOf, staticToAliases, saveAliases, aliasesOf, displayNames, translateEnglish } from '../src/names.js';
+import { baseItemsToNames, fallbackName, saveNames, missingNames, missingAliases, namesOf, staticToAliases, itemsToAliases, saveAliases, aliasesOf, displayNames, translateEnglish } from '../src/names.js';
 import { resolveName } from '../src/book.js';
 
 test('RePoE base items become short id -> name, skipping nameless entries', () => {
@@ -59,4 +59,34 @@ test('ids sharing an English name all get its translation', () => {
   const pt = { result: [{ entries: [{ id: 'expedition-logbook', text: 'Diário de Expedição' }] }] };
   const names = new Map([['Logbook1', 'Expedition Logbook'], ['Logbook5', 'Expedition Logbook']]);
   assert.deepEqual([...staticToAliases(en, pt, names).keys()], ['Logbook1', 'Logbook5']);
+});
+
+// /data/items has no ids: entries line up by position, but the Portuguese gem list lacks a few.
+const items = (...groups) => ({ result: groups.map(([id, types]) => ({ id, entries: types.map(type => ({ type })) })) });
+
+test('item lists of the same length are joined by position', () => {
+  const names = new Map([['SoulCores/IdolHawk', 'Hawk Idol'], ['Expedition/Key', 'The Triskelion Reforged']]);
+  const en = items(['currency', ['Hawk Idol', 'The Triskelion Reforged', 'Other']]);
+  const pt = items(['currency', ['Ídolo do Falcão', 'O Triskelion Reforjado', 'Outro']]);
+  assert.deepEqual([...itemsToAliases(en, pt, names)], [['SoulCores/IdolHawk', 'Ídolo do Falcão'], ['Expedition/Key', 'O Triskelion Reforjado']]);
+});
+
+test('lists of different length join only the lineage gems whose owner has as many names in both', () => {
+  const names = new Map([['G/Zarokh1', "Zarokh's Refrain"], ['G/Zarokh2', "Zarokh's Revolt"], ['G/Uhtred1', "Uhtred's Augury"], ['G/Plain', 'Archmage'],
+    ['G/Brutus', "Brutus' Brain"], ['G/Morrigan', "Mórrigan's Insight"]]);
+  const en = items(['gem', ['Archmage', "Brutus' Brain", "Mórrigan's Insight", "Uhtred's Augury", "Uhtred's Omen", "Zarokh's Refrain", "Zarokh's Revolt"]]);
+  // One Uhtred gem missing in Portuguese: which one is unknown, so neither is named.
+  const pt = items(['gem', ['Arquimago', 'Cérebro de Brutus', 'Percepção de Mórrigan', 'Rito de Uhtred', 'Lamento de Zarokh', 'Revolta de Zarokh']]);
+  assert.deepEqual(Object.fromEntries(itemsToAliases(en, pt, names)),
+    { 'G/Brutus': 'Cérebro de Brutus', 'G/Morrigan': 'Percepção de Mórrigan', 'G/Zarokh1': 'Lamento de Zarokh', 'G/Zarokh2': 'Revolta de Zarokh' });
+});
+
+test('missing aliases counts traded ids without a name in that language', () => {
+  const db = openDb(':memory:');
+  const ts = '2026-12-05T10:00:00.000Z';
+  insertCxRows(db, [{ game: 'poe2', hour_ts: ts, league: 'L', item_a: 'A', item_b: 'B', vol_a: 1, vol_b: 1,
+    lo_a: 1, lo_b: 1, hi_a: 1, hi_b: 1, lo_stock_a: 1, lo_stock_b: 1, hi_stock_a: 1, hi_stock_b: 1 }]);
+  assert.equal(missingAliases(db, 'poe2', ts, 'pt'), 2);
+  saveAliases(db, 'poe2', 'pt', new Map([['A', 'Orbe A']]));
+  assert.equal(missingAliases(db, 'poe2', ts, 'pt'), 1);
 });

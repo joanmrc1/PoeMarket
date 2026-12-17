@@ -3,7 +3,7 @@ import { fetchOverview, fetchLeagues } from './ninja.js';
 import { openDb, lastPrices, insertPrices, firstSeen, GAMES } from './db.js';
 import { isSeasonLeague } from './games.js';
 import { collectCxHour } from './ggg.js';
-import { fetchNames, saveNames, missingNames, namesOf, fetchAliases, saveAliases, aliasesOf } from './names.js';
+import { fetchNames, saveNames, missingNames, missingAliases, namesOf, fetchAliases, saveAliases } from './names.js';
 
 export const CONFIG = {
   intervalMs: 5 * 60 * 1000,
@@ -123,8 +123,9 @@ const namesTriedAt = {};
 async function namesStep(db, game, since) {
   if (Date.now() - (namesTriedAt[game] ?? 0) < NAMES_EVERY_MS) return;
   const missing = missingNames(db, game, since);
-  const noAliases = !aliasesOf(db, game).length;
-  if (!missing && !noAliases) return;
+  // Untranslated ids: a new item, or one the trade lists could not name yet (retried daily).
+  const untranslated = missingAliases(db, game, since, 'pt');
+  if (!missing && !untranslated) return;
   namesTriedAt[game] = Date.now();
   try {
     if (missing) {

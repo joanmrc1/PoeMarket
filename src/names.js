@@ -45,6 +45,16 @@ export function missingNames(db, game, since) {
   `).get({ game, since }).n;
 }
 
+// Ids traded since `since` (ISO) that have no name in `lang` yet.
+export function missingAliases(db, game, since, lang) {
+  return db.prepare(`
+    SELECT COUNT(*) AS n FROM (
+      SELECT item_a AS id FROM cx_markets WHERE game = :game AND hour_ts >= :since
+      UNION SELECT item_b FROM cx_markets WHERE game = :game AND hour_ts >= :since
+    ) WHERE id NOT IN (SELECT gid FROM cx_aliases WHERE game = :game AND lang = :lang)
+  `).get({ game, since, lang }).n;
+}
+
 export function namesOf(db, game) {
   return new Map(db.prepare('SELECT gid, name FROM cx_names WHERE game = ?').all(game).map(r => [r.gid, r.name]));
 }
@@ -78,9 +88,49 @@ export function staticToAliases(en, other, names) {
   return out;
 }
 
+// The trade item list (gems, idols, keys... that /data/static leaves out): { result: [{ id, entries: [{ type, text? }] }] }.
+// It has no ids, but each language lists the entries in the same order. A category of the same length
+// in both is joined by position; otherwise only lineage gems are, by their owner's name ("Zarokh's
+// Refrain" / "Lamento de Zarokh"), when that owner has as many entries in both. Map gid -> translated name.
+export function itemsToAliases(en, other, names) {
+  const gidsOf = Map.groupBy([...names], ([, name]) => name.toLowerCase());
+  const label = e => e.text ?? e.type;
+  const words = s => s.split(/[\s:,]+/);
+  const owner = s => s.match(/^(\S+?)'s? /)?.[1];
+  const pairs = [];
+  for (const group of en.result) {
+    const a = group.entries.map(label), b = other.result.find(g => g.id === group.id)?.entries.map(label) ?? [];
+    if (a.length === b.length) {
+      a.forEach((name, i) => pairs.push([name, b[i]]));
+      continue;
+    }
+    for (const [who, mine] of Map.groupBy(a.filter(owner), owner)) {
+      const theirs = b.filter(s => words(s).includes(who));
+      if (theirs.length === mine.length) mine.forEach((name, i) => pairs.push([name, theirs[i]]));
+    }
+  }
+  const out = new Map();
+  for (const [name, translated] of pairs) {
+    for (const [gid] of gidsOf.get(name.toLowerCase()) ?? []) out.set(gid, translated);
+  }
+  return out;
+}
+
+const TRADE_ITEMS = {
+  poe2: host => `https://${host}/api/trade2/data/items`,
+  poe1: host => `https://${host}/api/trade/data/items`,
+};
+async function fetchItems(game, lang) {
+  const res = await fetch(TRADE_ITEMS[game](LANG_HOSTS[lang]), { headers: HEADERS, signal: AbortSignal.timeout(60_000) });
+  if (!res.ok) throw new Error(`trade items ${lang} ${game}: HTTP ${res.status}`);
+  return res.json();
+}
+
+// Translations from the static list, then the item list for what it lacks (the static list wins).
 export async function fetchAliases(game, lang, names) {
-  const [en, other] = await Promise.all([fetchStatic(game, 'en'), fetchStatic(game, lang)]);
-  return staticToAliases(en, other, names);
+  const [en, other, enItems, otherItems] = await Promise.all([
+    fetchStatic(game, 'en'), fetchStatic(game, lang), fetchItems(game, 'en'), fetchItems(game, lang)]);
+  return new Map([...itemsToAliases(enItems, otherItems, names), ...staticToAliases(en, other, names)]);
 }
 
 export function saveAliases(db, game, lang, aliases) {
