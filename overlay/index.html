@@ -13,7 +13,10 @@
       <button data-v="poe1">PoE1</button>
       <button data-v="poe2">PoE2</button>
     </div>
-    <span class="hint">Ctrl+Shift+M esconde</span>
+    <span class="titlebar-end">
+      <span class="hint">Ctrl+Shift+M esconde</span>
+      <button id="restart" class="restart" title="Reiniciar o PoeMarket (carrega o código novo)">⟳</button>
+    </span>
   </header>
   <nav class="tabs">
     <button class="tab active" data-tab="drops">Oportunidades</button>
@@ -27,6 +30,7 @@
       <div id="drops"></div>
     </section>
     <section id="tab-flip" hidden>
+      <div id="flip-head" class="flip-head"></div>
       <div id="book" class="book"><p class="dim small">F2 (ou Alt+F6, segurando Alt) com o livro do Currency Exchange aberto lê os preços de agora.</p></div>
       <div class="form">
         <div class="row flip-row">
@@ -38,6 +42,15 @@
           <span class="dim">→ recebo</span>
           <span class="field qty" data-flip="buyQty"></span>
           <span class="dim">un.</span>
+        </div>
+        <div class="row flip-row" title="O lucro que você quer na volta inteira. A venda e a Volta em itálico são calculadas a partir dela; digite nelas para usar o seu valor, C apaga e volta ao cálculo">
+          <span class="flip-side">Meta</span>
+          <span class="field qty" data-flip="target"></span>
+          <span class="dim">% de lucro</span>
+          <span class="flip-side flip-lot" title="Quantas unidades você vai girar: mostra o total a pagar, a receber e o lucro do lote. É o mesmo Qtd da aba Mercados. Vazio (auto): só o lote do Pago">Qtd</span>
+          <span class="field qty" data-flip="lot"></span>
+          <span class="dim">un.</span>
+          <span class="dim small">· em itálico: calculado</span>
         </div>
         <div class="row flip-row">
           <span class="flip-side">Entrego</span>
@@ -66,7 +79,6 @@
         </div>
         <div id="flip-result" class="flip-result"></div>
         <div class="row flip-save-row">
-          <span id="flip-item" class="dim small"></span>
           <button id="flip-save" class="action">Registrar este flip</button>
         </div>
         <p id="flip-rates" class="status"></p>
@@ -97,7 +109,7 @@
           <span class="field" id="markets-qty"></span></span>
         <span class="opt"><span class="dim small">Ciclo</span>
           <span class="toggle" id="markets-cycle">
-            <button data-v="1">1h</button><button data-v="1.5">1h30</button><button data-v="3">3h</button>
+            <button data-v="0.25">15min</button><button data-v="0.5">30min</button><button data-v="1">1h</button><button data-v="1.5">1h30</button><button data-v="3">3h</button>
           </span></span>
         <span class="opt" title="Converter de volta para a moeda da compra: com ordem (preço médio, +1 etapa) ou pegando o livro (paga a faixa do par, ciclo 1/3 mais curto)"><span class="dim small">Volta</span>
           <span class="toggle" id="markets-return">

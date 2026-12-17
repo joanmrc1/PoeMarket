@@ -111,7 +111,10 @@ body.typing .field.active, body.typing #markets-qty { border-color: #f0d890; box
 .flip-row { gap: 6px; }
 .flip-row[hidden] { display: none; }
 .flip-side { width: 52px; font-size: 12px; opacity: 0.9; }
+.flip-side.flip-lot { width: auto; margin-left: 10px; }
 .field.qty { min-width: 44px; }
+/* Flip fields filled from the meta (sale price) or poe.ninja (trade back), until typed in. */
+.field.auto { font-style: italic; color: #9fc5e8; }
 .flip-result { text-align: center; min-height: 64px; }
 .flip-result p { margin: 4px 0; }
 .flip-margin { font-size: 28px; }
@@ -136,9 +139,16 @@ body.typing .field.active, body.typing #markets-qty { border-color: #f0d890; box
 
 .titlebar .toggle { -webkit-app-region: no-drag; }
 .titlebar .toggle button { padding: 1px 8px; font-size: 11px; }
+.titlebar-end { display: flex; align-items: center; gap: 8px; }
+.restart {
+  -webkit-app-region: no-drag; padding: 0 6px; background: none; border: 1px solid rgba(200, 170, 110, 0.5);
+  border-radius: 4px; color: #c8aa6e; font: inherit; font-size: 14px; line-height: 18px; cursor: pointer;
+}
+.restart:hover { background: rgba(200, 170, 110, 0.2); }
+.restart:disabled { opacity: 0.5; cursor: default; }
 
 /* Flip history: save button under the result, records below the calculator. */
-.flip-save-row { justify-content: space-between; }
+.flip-save-row { justify-content: flex-end; }
 .action {
   padding: 5px 12px; background: rgba(200, 170, 110, 0.35); border: 1px solid #c8aa6e; border-radius: 4px;
   color: inherit; font: inherit; font-weight: 600; cursor: pointer;
@@ -152,3 +162,12 @@ body.typing .field.active, body.typing #markets-qty { border-color: #f0d890; box
 #flip-history .name { max-width: 100px; }
 #flip-history .del { cursor: pointer; opacity: 0.5; }
 #flip-history .del:hover { opacity: 1; color: #e07a5f; }
+
+.flip-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; min-height: 26px; }
+.flip-head p { margin: 0; }
+.flip-name { font-size: 16px; color: #c8aa6e; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.copy {
+  flex: none; padding: 2px 8px; background: none; border: 1px solid rgba(200, 170, 110, 0.6); border-radius: 4px;
+  color: inherit; font: inherit; font-size: 11px; cursor: pointer;
+}
+.copy:hover { background: rgba(200, 170, 110, 0.2); }

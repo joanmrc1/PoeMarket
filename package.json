@@ -15,7 +15,7 @@
     "cx-backfill": "node scripts/cx-backfill.js",
     "install-task": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-task.ps1",
     "overlay": "electron overlay/main.js",
-    "overlay:print": "set POEMARKET_CAPTURE=1&& electron overlay/main.js"
+    "overlay:private": "set POEMARKET_CAPTURE=0&& electron overlay/main.js"
   },
   "devDependencies": {
     "electron": "^45.6.0"

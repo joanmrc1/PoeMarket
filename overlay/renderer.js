@@ -119,11 +119,16 @@ const freshInput = (v, k, decimal) => {
 };
 
 function applyKey(target, k) {
-  if (target === 'markets') {
+  // Qtd in the Flip tab is the Markets' Qtd: one value, typed from either tab.
+  if (target === 'markets' || flip.field === 'lot') {
     marketOpts.qty = freshInput(marketOpts.qty, k, false);
     return onQtyChange();
   }
   flip[flip.field] = freshInput(flip[flip.field], k, true);
+  // A key in a filled field makes it yours; C gives it back to the calculation.
+  const auto = AUTO_OF[flip.field];
+  if (auto) flip.auto[auto] = k === 'clear';
+  if (flip.field === 'target') localStorage.setItem('flipTarget', flip.target);
   updateFlip();
 }
 
@@ -134,7 +139,7 @@ for (const key of $$('.keypad button:not([id])')) {
 
 // Real keyboard: tapping a field turns typing on (main then takes the number keys from the game);
 // Enter/Esc, hiding the overlay or a pause turn it off. Tab goes to the next flip field.
-const FLIP_FIELDS = ['buyAmount', 'buyQty', 'sellQty', 'sellAmount'];
+const FLIP_FIELDS = ['buyAmount', 'buyQty', 'target', 'lot', 'sellQty', 'sellAmount'];
 let typingTarget = null;
 
 function startTyping(target) {
@@ -175,6 +180,9 @@ document.documentElement.addEventListener('mouseleave', () => { if (typingTarget
 const num2 = n => String(+n.toFixed(2));
 const ratioStr = r => (r ? `${num2(r.want)} : ${num2(r.have)}` : '?');
 const stockStr = s => (s == null ? '?' : s.toLocaleString('pt-BR'));
+
+// What the book box says before any read; shown again when a market is opened from Mercados.
+const BOOK_HINT = $('#book').innerHTML;
 
 function renderBook(msg) {
   const box = $('#book');
@@ -217,25 +225,56 @@ function renderBook(msg) {
 // The trade currencies' GGG ids (src/candidates.js BASES): in a book read, the item is the other side.
 const BASE_IDS = ['Currency/CurrencyRerollRare', 'Currency/CurrencyAddModToRare', 'Currency/CurrencyModValues'];
 
+const BASE_KEY = Object.fromEntries(BASE_IDS.map((id, i) => [id, ['chaos', 'exalted', 'divine'][i]]));
+
 window.poe.onBook(msg => {
   showTab('flip');
   renderBook(msg);
   if (msg.want) {
     const [id, name] = BASE_IDS.includes(msg.want) ? [msg.have, msg.haveName] : [msg.want, msg.wantName];
     flip.item = { id, name };
-    renderFlip();
+    // The book of an item bought with a trade currency: fill the buy and pick where to sell it.
+    if (BASE_KEY[msg.have] && !BASE_KEY[msg.want] && !msg.unused) flipFromBook(msg);
+    updateFlip();
   }
   if (!msg.reading && !msg.error) refreshMarkets();
 });
+
+// Buy at the top of the orders (as the markets do; the cheapest offer if that row was not read),
+// sell in the currency of the item's best market (chaos -> item -> ex or div), lot for lot.
+function flipFromBook(msg) {
+  const p = msg.competing.find(r => r.price != null)?.price ?? msg.available.find(r => r.price != null)?.price;
+  if (!p) return;
+  const buyCurrency = BASE_KEY[msg.have];
+  const m = lastMarkets.find(x => x.item === msg.want && x.buy === buyCurrency);
+  const sellCurrency = m?.sell ?? (defaultCur() !== buyCurrency ? defaultCur() : 'divine');
+  const b = marketPrice(p);
+  Object.assign(flip, { field: 'buyAmount', buyAmount: b.amount, buyQty: b.qty, buyCurrency, sellQty: b.qty, sellCurrency,
+    sellAmount: '', backGive: '', backGet: '', auto: { sell: true, back: true } });
+}
 
 // ---- Flip calculator: buy in one currency, sell in the same or another ----
 
 const CUR = { chaos: 'c', exalted: 'ex', divine: 'div' };
 const defaultCur = () => (game === 'poe2' ? 'exalted' : 'chaos');
-const flip = { field: 'buyAmount' };
+const flip = { field: 'buyAmount', auto: {} };
+
+// The sale price and the trade back fill themselves (auto) until typed in: the sale from the meta
+// (% of profit on the round, kept between sessions), the trade back from poe.ninja's rate.
+const AUTO_OF = { sellAmount: 'sell', backGive: 'back', backGet: 'back' };
+const savedTarget = () => localStorage.getItem('flipTarget') ?? '10';
 
 function resetFlip() {
-  Object.assign(flip, { field: 'buyAmount', buyAmount: '', buyQty: '1', sellAmount: '', sellQty: '1', backGive: '', backGet: '', buyCurrency: defaultCur(), sellCurrency: defaultCur(), item: null });
+  Object.assign(flip, { field: 'buyAmount', buyAmount: '', buyQty: '1', sellAmount: '', sellQty: '1', backGive: '', backGet: '', buyCurrency: defaultCur(), sellCurrency: defaultCur(), item: null,
+    target: savedTarget(), auto: { sell: true, back: true } });
+}
+
+// What main filled, into the fields still on auto.
+function applyFill(fill) {
+  if (!fill) return;
+  const str = n => (n == null ? '' : String(n));
+  if (flip.auto.sell) flip.sellAmount = str(fill.sellAmount);
+  if (flip.auto.back) { flip.backGive = str(fill.back?.give); flip.backGet = str(fill.back?.get); }
 }
 
 const fmt = n => (Math.abs(n) >= 100 ? n.toFixed(0) : String(+n.toPrecision(3)));
@@ -252,13 +291,15 @@ function renderFlip({ rates, ratesTs, result, error } = {}) {
   $('[data-back-cur=get]').textContent = CUR[flip.buyCurrency];
   if (!result) $('#flip-breakeven').textContent = '';
   for (const f of $$('[data-flip]')) {
-    f.textContent = flip[f.dataset.flip];
+    f.textContent = f.dataset.flip === 'lot' ? marketOpts.qty || 'auto' : flip[f.dataset.flip];
+    if (f.dataset.flip === 'lot') f.classList.toggle('dim', !marketOpts.qty);
     f.classList.toggle('active', f.dataset.flip === flip.field);
+    f.classList.toggle('auto', !!flip.auto[AUTO_OF[f.dataset.flip]]);
   }
   for (const t of $$('[data-flip-cur]')) {
     for (const b of t.children) b.classList.toggle('active', b.dataset.v === flip[t.dataset.flipCur]);
   }
-  $('#flip-item').textContent = flip.item ? `Item: ${flip.item.name}` : 'Item: sem nome (abra pelo Mercados ou F2)';
+  renderFlipHead();
   if (!rates) return;
   $('#flip-rates').textContent = rates.exalted || rates.chaos
     ? `1 div = ${[rates.exalted && `${fmt(rates.exalted)} ex`, rates.chaos && `${fmt(rates.chaos)} c`].filter(Boolean).join(' = ')}`
@@ -282,6 +323,7 @@ function renderFlip({ rates, ratesTs, result, error } = {}) {
         el('b', { className: cls, textContent: `${sign(result.profitBuyCurrency)}${fmt2(result.profitBuyCurrency)} ${b}` }),
         el('span', { className: 'dim', textContent: ` ≈ ${signed(result.profitDiv)}` }),
       ]),
+      ...lotLine(result, cls, sign, b, s),
       el('p', { className: 'dim small', textContent: (units >= 0
         ? `Vendendo só o bastante para recuperar o que pagou, sobram ${fmt2(units)} un.`
         : `Para recuperar o que pagou, faltam ${fmt2(-units)} un.`)
@@ -290,8 +332,40 @@ function renderFlip({ rates, ratesTs, result, error } = {}) {
   }
 }
 
+// With a Qtd, the whole lot: what to pay, what to receive and the profit for that many units.
+// The amounts as typed in game for the lot: 60 units at 8.5 c = 510 c.
+function lotLine(result, cls, sign, b, s) {
+  const q = Number(marketOpts.qty);
+  if (!(q > 0)) return [];
+  const per = q / Number(flip.buyQty), profit = result.profitBuyCurrency * per;
+  return [el('p', {}, [
+    `Para ${q} un.: pago ${fmt2(Number(flip.buyAmount) * per)} ${b} · recebo ${fmt2(Number(flip.sellAmount) / Number(flip.sellQty) * q)} ${s} · lucro `,
+    el('b', { className: cls, textContent: `${sign(profit)}${fmt2(profit)} ${b}` }),
+    el('span', { className: 'dim', textContent: ` ≈ ${signed(result.profitDiv * per)}` }),
+  ])];
+}
+
+// The flip's item on top, with a button to copy its name (to paste in the game's search).
+let headName;
+function renderFlipHead() {
+  const name = flip.item?.name ?? null;
+  if (name === headName) return; // redrawn on every key: leave the "Copiado" feedback alone
+  headName = name;
+  if (!name) return $('#flip-head').replaceChildren(el('p', { className: 'dim small', textContent: 'Sem item: clique num mercado na aba Mercados ou aperte F2.' }));
+  const btn = el('button', { className: 'copy', textContent: 'Copiar', title: 'Copia o nome para colar na busca do jogo' });
+  const copy = () => {
+    window.poe.copy(name);
+    btn.textContent = 'Copiado ✓';
+    setTimeout(() => { btn.textContent = 'Copiar'; }, 1500);
+  };
+  btn.onclick = copy;
+  $('#flip-head').replaceChildren(el('b', { className: 'flip-name', textContent: name, title: 'Clique para copiar', onclick: copy }), btn);
+}
+
 const flipSide = s => ({ amount: Number(flip[`${s}Amount`]), currency: flip[`${s}Currency`], qty: Number(flip[`${s}Qty`]) });
-const flipBack = () => ({ give: Number(flip.backGive), get: Number(flip.backGet) });
+// A trade back still on auto is poe.ninja's rate, not one you made: not sent as typed.
+const flipBack = () => (flip.auto.back ? null : { give: Number(flip.backGive), get: Number(flip.backGet) });
+const flipTarget = () => (flip.target === '' ? null : Number(flip.target) / 100);
 
 let flipSeq = 0;
 async function updateFlip() {
@@ -299,8 +373,10 @@ async function updateFlip() {
   if (!league) return;
   // Each key press asks main; answers can arrive out of order, so only the latest one is shown.
   const seq = ++flipSeq;
-  const res = await window.poe.flip(game, league, flipSide('buy'), flipSide('sell'), flipBack());
-  if (seq === flipSeq) renderFlip(res);
+  const res = await window.poe.flip(game, league, flipSide('buy'), flipSide('sell'), flipBack(), flipTarget(), flip.auto);
+  if (seq !== flipSeq) return;
+  applyFill(res.fill);
+  renderFlip(res);
 }
 
 for (const f of $$('[data-flip]')) f.onclick = () => { flip.field = f.dataset.flip; renderFlip(); startTyping('flip'); };
@@ -388,7 +464,12 @@ function flipFrom(m) {
   const o = m.order && { amount: String(m.order.pay), qty: String(m.order.units) };
   const b = o ?? marketPrice(m.live?.buy ?? m.buyPrice);
   const s = m.order ? { amount: String(m.order.get), qty: String(m.order.units) } : marketPrice(m.live?.sell ?? m.sellPrice);
-  Object.assign(flip, { field: 'buyAmount', buyAmount: b.amount, buyQty: b.qty, buyCurrency: m.buy, sellAmount: s.amount, sellQty: s.qty, sellCurrency: m.sell, backGive: '', backGet: '', item: { id: m.item, name: m.name } });
+  // The meta starts at the market's margin (the one shown in its row); the sale and the trade back
+  // are then calculated from it. A market that lost its margin keeps your own meta.
+  const margin = m.order?.margin ?? m.margin;
+  Object.assign(flip, { field: 'buyAmount', buyAmount: b.amount, buyQty: b.qty, buyCurrency: m.buy, sellAmount: s.amount, sellQty: s.qty, sellCurrency: m.sell, backGive: '', backGet: '', item: { id: m.item, name: m.name },
+    target: margin > 0 ? fmt2(margin * 100) : savedTarget(), auto: { sell: true, back: true } });
+  $('#book').innerHTML = BOOK_HINT; // a read from F2 was of another moment, maybe another item
   showTab('flip');
   updateFlip();
 }
@@ -533,15 +614,19 @@ $('#markets-qty-ok').onclick = () => { $('[data-target=markets]').hidden = true;
 function onQtyChange() {
   localStorage.setItem('marketQty', marketOpts.qty);
   refreshMarkets();
+  updateFlip(); // the same Qtd sizes the lot in the Flip tab
 }
 
 let marketsSeq = 0;
+let lastMarkets = []; // the list on screen: F2 picks the sell currency of a book's item from it
 async function refreshMarkets() {
   if (!league) return;
   // Answers can arrive out of order while typing a quantity, so only the latest one is shown.
   const seq = ++marketsSeq;
   const res = await window.poe.markets(game, league, { ...marketOpts, qty: Number(marketOpts.qty) || 0, bases: basesFor(game) });
-  if (seq === marketsSeq) renderMarkets(res);
+  if (seq !== marketsSeq) return;
+  lastMarkets = res.list ?? [];
+  renderMarkets(res);
 }
 
 // ---- Refresh ----
@@ -564,3 +649,6 @@ renderFlip();
 renderGames();
 refresh();
 setInterval(refresh, REFRESH_MS);
+
+// ⟳ in the title bar: main quits and starts again (picks up code changes).
+$('#restart').onclick = () => { $('#restart').disabled = true; window.poe.restart(); };

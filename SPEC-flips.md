@@ -228,7 +228,7 @@ interpreta em `src/book.js`. Primeiro uma leitura da tela inteira acha o painel 
   juntando-se à melhor ordem de cada passo (compra no topo dos compradores, venda no topo dos
   vendedores, conversão no topo dos vendedores ou, no modo livro, pegando o melhor comprador). Passo
   sem leitura usa a mediana da GGG. Ler só a conversão não refaz nenhum mercado.
-- Leituras ficam na tabela `book_reads`. O overlay fica fora das capturas (`setContentProtection`).
+- Leituras ficam na tabela `book_reads`. O overlay aparece em prints, mas sai da captura do F2 (`setContentProtection` ligado só durante a leitura; `npm run overlay:private` o deixa fora de todas).
 
 ### Critérios
 

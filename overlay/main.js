@@ -1,4 +1,4 @@
-import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, screen } from 'electron';
+import { app, BrowserWindow, clipboard, desktopCapturer, globalShortcut, ipcMain, screen } from 'electron';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -9,7 +9,7 @@ import { openDb, lastPrices } from '../src/db.js';
 import { leagues, currentDrops } from '../src/drops.js';
 import { logTag } from '../src/collector.js';
 import { detectGame } from '../src/games.js';
-import { perDivine, flipResult } from '../src/flip.js';
+import { perDivine, flipResult, targetSell, backAt } from '../src/flip.js';
 import { saveFlip, listFlips, deleteFlip, dayTotalDiv } from '../src/flips.js';
 import { candidates, hourRates, baseSpreads, byProfitPerHour, pairMedian, withBook, BASES } from '../src/candidates.js';
 import { namesOf, fallbackName, aliasesOf, displayNames, translateEnglish } from '../src/names.js';
@@ -27,14 +27,20 @@ ipcMain.handle('drops', (_e, { game, league }) => {
   return { ...res, drops, lastRun: lastRun(game, league) };
 });
 // Flip calculator: the math lives in src/flip.js (the page is a plain script and can't import it).
-ipcMain.handle('flip', (_e, { game, league, buy, sell, back }) => {
+// auto: { sell, back } = fields the page fills itself. The sale price is the one that makes the
+// meta (target, 0.25 = +25%); the trade back is the sale money at poe.ninja's rate. The result is
+// counted with the filled values, and `fill` goes back to the page to show them.
+ipcMain.handle('flip', (_e, { game, league, buy, sell, back, target = null, auto = {} }) => {
   const rates = perDivine(lastPrices(db, league, game));
   const ratesTs = db.prepare("SELECT MAX(ts) AS ts FROM prices WHERE game = ? AND league = ? AND item_id IN ('chaos', 'exalted')")
     .get(game, league).ts ?? null;
+  const fill = {};
+  if (auto.sell) sell = { ...sell, amount: fill.sellAmount = targetSell(buy, sell, rates, target, auto.back ? null : back) };
+  if (auto.back) { fill.back = backAt(buy, sell, rates); back = null; }
   try {
-    return { rates, ratesTs, result: flipResult(buy, sell, rates, back) };
+    return { rates, ratesTs, fill, result: flipResult(buy, sell, rates, back) };
   } catch (e) {
-    return { rates, ratesTs, error: e.message };
+    return { rates, ratesTs, fill, error: e.message };
   }
 });
 
@@ -99,9 +105,22 @@ async function ocr(file, passes) {
 }
 
 // The whole primary screen at its real resolution, as a PNG file. The overlay itself is left out
-// of captures (setContentProtection), so it can never cover the panel.
+// of the capture (setContentProtection), so it can never cover the panel: when it shows in prints,
+// it hides from captures just for the read.
+const IN_PRINTS = process.env.POEMARKET_CAPTURE !== '0';
 async function captureScreen() {
   if (process.env.POEMARKET_SCREEN) return process.env.POEMARKET_SCREEN; // a saved screenshot, for testing
+  if (!IN_PRINTS) return grabScreen();
+  win.setContentProtection(true);
+  await new Promise(r => setTimeout(r, 150)); // until Windows draws the screen without it
+  try {
+    return await grabScreen();
+  } finally {
+    win.setContentProtection(false);
+  }
+}
+
+async function grabScreen() {
   const d = screen.getPrimaryDisplay();
   const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
   const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
@@ -223,7 +242,7 @@ function lastRun(game, league) {
 }
 const HOTKEY = 'CommandOrControl+Shift+M';
 const BOOK_KEYS = ['F2', 'Alt+F6'];
-const WIDTH = 460;
+const WIDTH = 552; // 460 + 20% (17/12: room for the Flip Qtd)
 
 let win;
 
@@ -246,9 +265,9 @@ function createWindow() {
   // 'screen-saver' sits above borderless-fullscreen game windows.
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true);
-  // Left out of screen captures, so F2 reads the game, not the overlay.
-  // POEMARKET_CAPTURE=1 shows it in screenshots instead (F2 may then misread).
-  win.setContentProtection(process.env.POEMARKET_CAPTURE !== '1');
+  // Shows in prints (Print Screen, Snipping Tool, recordings); F2 hides it for its own capture.
+  // POEMARKET_CAPTURE=0 leaves it out of every capture, as before.
+  win.setContentProtection(!IN_PRINTS);
   win.loadFile(path.join(here, 'index.html'));
 }
 
@@ -286,7 +305,11 @@ function startTyping() {
   win.webContents.send('typing', true);
 }
 
+ipcMain.on('copy', (_e, text) => clipboard.writeText(String(text)));
 ipcMain.on('typing', (_e, on) => (on ? startTyping() : stopTyping()));
+// The ⟳ in the title bar: a new instance starts once this one has quit (and freed the hotkeys
+// and the single-instance lock), so code changes take effect without the terminal.
+ipcMain.on('restart', () => { app.relaunch(); app.quit(); });
 
 function toggle() {
   if (win.isVisible()) {

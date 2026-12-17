@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { perDivine, flipResult } from '../src/flip.js';
+import { perDivine, flipResult, targetSell, backAt } from '../src/flip.js';
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 // PoE2-like rates: 1 div = 466 ex = 16.64 c, so 1 c = 28 ex (as in the video).
@@ -85,4 +85,45 @@ test('an empty conversion back, or one on a same-currency flip, is left out', ()
   assert.deepEqual(empty, plain);
   const same = { amount: 1, currency: 'exalted', qty: 90 }, sold = { amount: 1, currency: 'exalted', qty: 63 };
   assert.deepEqual(flipResult(same, sold, rates, { give: 5, get: 1 }), flipResult(same, sold, rates));
+});
+
+// Target price: what to ask on the sale so the round (sold and brought back) makes the meta.
+test('targetSell: chaos -> item -> ex, 25% over 5 c with 1 c = 28 ex asks 175 ex', () => {
+  const s = targetSell({ amount: 5, currency: 'chaos', qty: 1 }, { currency: 'exalted', qty: 1 }, rates, 0.25);
+  assert.equal(s, 175);
+  const r = flipResult({ amount: 5, currency: 'chaos', qty: 1 }, { amount: s, currency: 'exalted', qty: 1 }, rates);
+  near(r.margin, 0.25);
+});
+
+test('targetSell: chaos -> item -> div rounds up to the hundredth, so the meta is never missed', () => {
+  // 1 div = 466/28 = 16.64 c: 10 c * 1.2 = 12 c = 0.7210 div -> 0.73 div
+  const s = targetSell({ amount: 10, currency: 'chaos', qty: 1 }, { currency: 'divine', qty: 1 }, rates, 0.2);
+  assert.equal(s, 0.73);
+  const r = flipResult({ amount: 10, currency: 'chaos', qty: 1 }, { amount: s, currency: 'divine', qty: 1 }, rates);
+  assert.ok(r.margin >= 0.2);
+});
+
+test('targetSell: lots on both sides, same currency, whole amounts from 100 up', () => {
+  // 1 c for 58 bought, 58 sold: 1.1 c. 300 ex for 4 bought, 4 sold with 10%: 330 ex.
+  assert.equal(targetSell({ amount: 1, currency: 'chaos', qty: 58 }, { currency: 'chaos', qty: 58 }, rates, 0.1), 1.1);
+  assert.equal(targetSell({ amount: 301, currency: 'exalted', qty: 4 }, { currency: 'exalted', qty: 4 }, rates, 0.1), 332);
+});
+
+test('targetSell uses the trade back as typed when there is one', () => {
+  // Gave 180 ex, got 6 c: 1 ex = 1/30 c. 5 c * 1.25 = 6.25 c = 187.5 ex, asked as 188 ex.
+  const s = targetSell({ amount: 5, currency: 'chaos', qty: 1 }, { currency: 'exalted', qty: 1 }, rates, 0.25, { give: 180, get: 6 });
+  assert.equal(s, 188);
+});
+
+test('targetSell is null while the buy or the meta is missing', () => {
+  assert.equal(targetSell({ amount: 0, currency: 'chaos', qty: 1 }, { currency: 'exalted', qty: 1 }, rates, 0.25), null);
+  assert.equal(targetSell({ amount: 5, currency: 'chaos', qty: 1 }, { currency: 'exalted', qty: 1 }, rates, null), null);
+  assert.equal(targetSell({ amount: 5, currency: 'chaos', qty: 1 }, { currency: 'exalted', qty: 0 }, rates, 0.25), null);
+});
+
+test('backAt: the lot money of the sale traded back at the poe.ninja rate', () => {
+  // 2 sold for 350 ex, bought 1 c for 2: the lot is 2 units = 350 ex = 12.5 c.
+  assert.deepEqual(backAt({ amount: 1, currency: 'chaos', qty: 2 }, { amount: 350, currency: 'exalted', qty: 2 }, rates), { give: 350, get: 12.5 });
+  assert.equal(backAt({ amount: 1, currency: 'chaos', qty: 2 }, { amount: 350, currency: 'chaos', qty: 2 }, rates), null);
+  assert.equal(backAt({ amount: 1, currency: 'chaos', qty: 2 }, { amount: 0, currency: 'exalted', qty: 2 }, rates), null);
 });
