@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { locatePanel, parseBook, parseRatio, parseStock, resolveName, quoteOf, usableRead, staleByMedian } from '../src/book.js';
+import { locatePanel, parseBook, parseRatio, parseStock, resolveName, quoteOf, usableRead, staleByMedian, tableHeads, tableRows } from '../src/book.js';
 
 // OCR output (src/ocr.ps1) of two in-game screenshots at 1920x1080, 07/12: the whole screen at 1x,
 // then the panel's tables at 2x and 3x and its top at 2x. PowerShell writes a BOM.
@@ -245,7 +245,7 @@ test('the median check uses the first price read, not an unread first row', () =
 test('short ratios are read by the black-on-white pass', () => {
   const short = fixture('pt-short');
   const p = locatePanel(short.passes[0].words);
-  assert.deepEqual(p.passes.at(-1).slice(4), [2, 'inv2']);
+  assert.deepEqual(p.passes[4].slice(4), [2, 'inv2']);
   const plain = parseBook(short.passes.slice(1, 5));
   assert.equal(plain.available[0].price, null, 'plain passes miss "1 : 8"');
   const b = parseBook(short.passes.slice(1));
@@ -253,6 +253,33 @@ test('short ratios are read by the black-on-white pass', () => {
   assert.deepEqual(prices(b.competing), [7.5, 6.5, 6.1, 6, 5.5, 5.5]);
   assert.deepEqual(stocks(b.competing), [60, 39, 61, 1074, 55, 421]);
   assert.deepEqual(b.issues, []);
+});
+
+// A lone digit ("4 : 1"): on 18/12 the bids 4:1, 5:1, 7:1 of Mandíbula Conservada were missed and a
+// 10:1 deeper down stood in for them. That print was lost, so this one is the 16:03 print (Verísio /
+// Orbe do Caos) with its first three bids rewritten as "4 : 1", "5 : 1", "7 : 1" from the game's own
+// glyphs (only the ratio cells changed). Passes: screen, then 2x, 3x, 4x, top, inv2, inv3, inv2.5x4.
+test('one-digit ratios: the harder black-on-white passes read them', () => {
+  const f = fixture('short-bids');
+  const p = locatePanel(f.passes[0].words);
+  assert.deepEqual(p.passes.slice(4).map(q => q.slice(4)), [[2, 'inv2'], [2, 'inv3'], [2.5, 'inv4']]);
+  // Without them, "7 : 1" is not read.
+  assert.equal(parseBook(f.passes.slice(1, 6)).competing[2].price, null);
+  const b = parseBook(f.passes.slice(1));
+  assert.deepEqual(prices(b.competing), [0.25, 0.2, 0.1429, 0.0019, 0.0018, 0.0018]);
+  assert.deepEqual(stocks(b.competing), [6, 10, 6, 12, 50, 1568]);
+  assert.deepEqual(prices(b.available), [0.0022, 0.0023, 0.0023, 0.0023, 0.0023, 0.0023]);
+});
+
+// The black-on-white passes often lose a header ("Estoque" read as "SCO tte"): their rows still
+// count, placed by the headers of a pass over the same region.
+test('a pass that missed a header uses the headers of another pass of the same region', () => {
+  const f = fixture('short-bids');
+  const inv = f.passes.slice(5).filter(q => !tableHeads(q.words));
+  assert.ok(inv.length > 0, 'some black-on-white pass lost a header');
+  assert.deepEqual(tableRows(inv[0].words), []);
+  const heads = tableHeads(f.passes[1].words);
+  assert.ok(tableRows(inv[0].words, heads).some(r => r.table === 'competing' && parseRatio(r.ratioText, 'have')));
 });
 
 // Uncut gems carry their level in the name, on a second line: "Gema Espiritual Bruta / (Nível 14)" (17/12).

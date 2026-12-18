@@ -48,10 +48,12 @@ export function locatePanel(words) {
     : [a.r.x - 290 * k, Math.max(0, a.r.y - 150 * k), 746 * k, 215 * k];
   return {
     k,
-    // The last pass reads the table black on white (src/ocr.ps1 mode inv2): it gets the short ratios
-    // ("1 : 8") the plain passes skip, they get some it misses. On 3 screenshots (15/12) the five
-    // passes read 32 of 36 ratios, the plain ones 28, none wrong.
-    passes: [R(...table, 2), R(...table, 3), R(...table, 4), R(...top, 2), [...R(...table, 2), 'inv2']],
+    // The last passes read the table black on white (src/ocr.ps1 mode inv<c>): they get the short
+    // ratios ("1 : 8") the plain passes skip, they get some it misses. On 3 screenshots (15/12) the
+    // five first passes read 32 of 36 ratios, the plain ones 28, none wrong. The two harder ones
+    // (inv3, inv4) read a lone digit ("4 : 1") that inv2 still skips: 7 of 8 on a test print (18/12).
+    passes: [R(...table, 2), R(...table, 3), R(...table, 4), R(...top, 2), [...R(...table, 2), 'inv2'],
+      [...R(...table, 2), 'inv3'], [...R(...table, 2.5), 'inv4']],
   };
 }
 
@@ -93,15 +95,22 @@ export function parseStock(text) {
 const byX = ws => [...ws].sort((a, b) => a.x - b.x);
 const textOf = ws => byX(ws).map(w => w.t).join(' ');
 
-// The two tables of one pass, as rows of raw text: [{ table, row, ratioText, stockText, rest }].
-export function tableRows(words) {
+// The "Ratio" and "Stock" headers of the two tables, top first, or null when a pass missed one.
+export function tableHeads(words) {
   const stock = words.filter(w => STOCK.test(w.t));
   const heads = words
     .filter(w => RATIO.test(w.t))
     .map(r => ({ r, s: stock.find(s => Math.abs(s.y - r.y) < 12 && s.x > r.x) }))
     .filter(h => h.s)
     .sort((a, b) => a.r.y - b.r.y);
-  if (heads.length < 2) return [];
+  return heads.length < 2 ? null : heads.slice(0, 2);
+}
+
+// The two tables of one pass, as rows of raw text: [{ table, row, ratioText, stockText, rest }].
+// heads: the headers from another pass over the same region, when this one missed them (the
+// high-contrast passes read "Estoque" as "SCO tte" but get the short ratios).
+export function tableRows(words, heads = tableHeads(words)) {
+  if (!heads) return [];
   const k = (heads[1].r.y - heads[0].r.y) / 195;
   const pitch = 23 * k; // one row
   const out = [];
@@ -173,7 +182,10 @@ const same = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a));
 // with rows { price (H per W), ratio: {want, have}, stock, rest }; unreadable values are null.
 export function parseBook(passes) {
   const top = passes.map(p => topOf(p.words)).find(t => t.wantName && t.haveName) ?? {};
-  const rows = passes.flatMap(p => tableRows(p.words));
+  // A pass that missed a header borrows them from a pass over the same region.
+  const sameCrop = (p, q) => String(p.crop) === String(q.crop);
+  const found = passes.map(p => ({ p, heads: tableHeads(p.words) })).filter(f => f.heads);
+  const rows = passes.flatMap(p => tableRows(p.words, tableHeads(p.words) ?? found.find(f => p.crop && sameCrop(f.p, p))?.heads));
   // Which side of the ratio is 1, from the rows that show both numbers (or the market ratio).
   const sides = rows.map(r => parseRatio(r.ratioText)).filter(Boolean).map(r => (r.want === 1 ? 'want' : 'have'));
   const market = top.marketText ? parseRatio(top.marketText) : null;
