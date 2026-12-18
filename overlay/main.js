@@ -14,6 +14,7 @@ import { saveFlip, listFlips, deleteFlip, dayTotalDiv } from '../src/flips.js';
 import { giroPairs, giroOrder, toBase, latestRates } from '../src/giro.js';
 import { candidates, hourRates, baseSpreads, byProfitPerHour, pairMedian, withBook, BASES } from '../src/candidates.js';
 import { namesOf, fallbackName, aliasesOf, displayNames, translateEnglish } from '../src/names.js';
+import { keepShot } from '../src/shots.js';
 import { locatePanel, parseBook, resolveName, quoteOf, usableRead, staleByMedian } from '../src/book.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -185,7 +186,7 @@ const sendBook = msg => { win.webContents.send('book', msg); win.showInactive();
 
 // A parsed book -> resolved, checked against the GGG median, saved and sent to the page.
 // force: the player confirmed the list is this pair's, so the stale checks are skipped.
-function useRead({ game, league, book, t0 }, force = false) {
+function useRead({ game, league, book, t0, shot }, force = false) {
   if (book.stale && !force) throw new StaleRead(STALE);
   const names = namesFor(game);
   const want = resolveName(book.wantName, names.match), have = resolveName(book.haveName, names.match);
@@ -204,11 +205,24 @@ function useRead({ game, league, book, t0 }, force = false) {
   }
   if (force) issues.push('lista confirmada por você');
   const ts = new Date().toISOString();
-  const { wantName, haveName, stale, ...rest } = { ...book, issues, ...(force && { forced: true }) };
+  const { wantName, haveName, stale, ...rest } = { ...book, issues, ...(force && { forced: true }), ...(shot && { shot }) };
   db.prepare('INSERT INTO book_reads (game, league, ts, want, have, book) VALUES (?, ?, ?, ?, ?, ?)')
     .run(game, league, ts, want, have, JSON.stringify(rest));
   // unused: the Markets tab will skip this read (same check as recentReads), so the page says so.
   sendBook({ ts, ms: Date.now() - t0, want, have, wantName: names.display.get(want), haveName: names.display.get(have), ggg, ...rest, unused: !usableRead(rest) });
+}
+
+// Every F2 print, failed reads too, in data/book-shots (not in git: it shows the chat). The read
+// saved in book_reads names its print in `shot`.
+const SHOTS = path.join(here, '..', 'data', 'book-shots'), KEEP_SHOTS = 40;
+function saveShot(file) {
+  if (process.env.POEMARKET_SCREEN) return null; // already a saved print
+  try {
+    return keepShot(file, SHOTS, KEEP_SHOTS);
+  } catch (e) {
+    console.error('Não consegui guardar o print do F2:', e.message);
+    return null;
+  }
 }
 
 let reading = false;
@@ -222,9 +236,10 @@ async function readBook() {
   try {
     const { game, league } = context;
     const file = await captureScreen();
+    const shot = saveShot(file);
     const where = locatePanel((await ocr(file)).passes[0].words);
     if (!where) throw new Error('Não achei o livro na tela. Abra o Currency Exchange (Casa de Câmbio) com a lista de ordens (Available / Competing Trades, ou Trocas Disponíveis / Concorrentes) aparecendo.');
-    read = { game, league, book: parseBook((await ocr(file, where.passes)).passes), t0 };
+    read = { game, league, book: parseBook((await ocr(file, where.passes)).passes), t0, shot };
     useRead(read);
   } catch (e) {
     if (e instanceof StaleRead) staleRead = read;
