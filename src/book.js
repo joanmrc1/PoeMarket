@@ -313,9 +313,11 @@ function editDistance(a, b) {
 // Best prices of "item priced in currency" from a read of either direction:
 // bid = the best order waiting to buy the item, ask = the cheapest one selling it.
 // A read of (want item, have currency) shows them directly; the mirrored read shows them inverted.
+// Only the first row is the best order: when the OCR missed it, that side is null, never a deeper
+// row (18/12: 10:1 read in row 4 stood in for the 4:1 on top).
 export function quoteOf(read, item, currency) {
-  const ask = read.available.find(r => r.price != null)?.price;
-  const bid = read.competing.find(r => r.price != null)?.price;
+  const ask = read.available[0]?.price;
+  const bid = read.competing[0]?.price;
   if (read.want === item && read.have === currency) return { bid: bid ?? null, ask: ask ?? null };
   if (read.want === currency && read.have === item) return { bid: ask ? 1 / ask : null, ask: bid ? 1 / bid : null };
   return null;

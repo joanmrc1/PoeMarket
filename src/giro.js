@@ -84,10 +84,12 @@ export function giroOrder({ buy, sell, target, maxUnits, qty = 0 }) {
 export const toBase = (amount, from, base, rates) => amount * rates[base] / rates[from];
 
 // Buy and sell prices of `item` in `base` (key: 'exalted') from a book read in either direction:
-// buy at the top of the competing orders, sell at the top of the offers. Same rule as quoteOf.
+// buy at the top of the competing orders, sell at the top of the offers. Only the first row is the
+// top: when the OCR missed it (short ratios like "4 : 1" often are), that side stays null to be
+// typed, as a deeper row would show a spread that is not there (10:1 for 4:1 on 18/12).
 export function bookQuote(read, item, base) {
   const B = BASES[base];
-  const top = rows => rows?.find(r => r.price != null)?.price ?? null;
+  const top = rows => rows?.[0]?.price ?? null;
   const offer = top(read.available), order = top(read.competing);
   if (read.want === item && read.have === B) return { buy: order, sell: offer };
   if (read.want === B && read.have === item) return { buy: offer ? 1 / offer : null, sell: order ? 1 / order : null };

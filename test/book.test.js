@@ -113,6 +113,14 @@ test('quotes of "item in currency" from a read in either direction', () => {
   assert.equal(quoteOf(mirror, 'div', 'ex'), null);
 });
 
+// 18/12 16:00: the bids 4:1, 5:1, 7:1 were missed and 10:1 (row 4) was read. A deeper row is not
+// the best order: that side is null, and the Markets tab prices it from the GGG instead.
+test('quoteOf: an unread first row is no quote for that side', () => {
+  const read = { want: 'jaw', have: 'c', available: [{ price: null }, { price: 0.3704 }], competing: [{ price: null }, { price: 0.1 }] };
+  assert.deepEqual(quoteOf(read, 'jaw', 'c'), { bid: null, ask: null });
+  assert.deepEqual(quoteOf({ ...read, want: 'c', have: 'jaw' }, 'jaw', 'c'), { bid: null, ask: null });
+});
+
 // Same Divine/chaos panel later on (07/12, 13:41): the order popup sits ~50 px higher and its
 // "AVAILABLE TRADES" title overlaps the names row. Read with the table at 2x, 3x and 4x.
 test('popup higher on the panel: names still found, 2 of 3 passes decide a disputed value', () => {

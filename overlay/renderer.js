@@ -800,7 +800,7 @@ const BASES_ID = Object.fromEntries(Object.entries(BASE_KEY).map(([id, k]) => [k
 
 // Buy at the top of the orders, sell at the top of the offers, in base per unit (as bookQuote in src/giro.js).
 function giroQuote(msg, p) {
-  const top = rows => rows?.find(r => r.price != null)?.price ?? null;
+  const top = rows => rows?.[0]?.price ?? null; // only the first row: a deeper one is not the top
   const offer = top(msg.available), order = top(msg.competing);
   if (msg.want === p.item) return { buy: order, sell: offer };
   return { buy: offer ? 1 / offer : null, sell: order ? 1 / order : null };
@@ -826,7 +826,9 @@ function giroBook(msg) {
   if (!p) return (status.textContent = 'Esta leitura não é de uma moeda contra c, ex ou div.');
   const q = giroQuote(msg, p);
   const p4 = x => (x ? String(+x.toPrecision(4)) : ''); // a read is exact: keep the digits a narrow spread needs
-  status.textContent = `Livro lido às ${hhmm(msg.ts)}.`;
+  const missed = [!q.buy && 'compra', !q.sell && 'venda'].filter(Boolean);
+  status.textContent = `Livro lido às ${hhmm(msg.ts)}.` + (missed.length
+    ? ` A primeira linha da ${missed.join(' e da ')} não foi lida: digite ${missed.length > 1 ? 'esses preços' : 'esse preço'} ou aperte F2 de novo.` : '');
   openGiro({ ...p, name: p.name ?? msg.wantName }, { buy: p4(q.buy), sell: p4(q.sell), src: 'book', readTs: msg.ts, ref: p.price ?? null });
 }
 

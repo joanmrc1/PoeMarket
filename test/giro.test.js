@@ -113,6 +113,17 @@ test('bookQuote: the same book read from the other side', () => {
   near(q.sell, 1.55);
 });
 
+// The read of 18/12 16:00: the bids 4:1, 5:1 and 7:1 were missed and only 10:1 (row 4) was read.
+// A deeper row is not the top of the book: 0.1 c stood in for 0.25 c.
+test('bookQuote: an unread top row leaves that side empty, not a deeper row', () => {
+  const r = { want: ALCH, have: EX,
+    competing: [{ price: null }, { price: null }, { price: 0.1 }],
+    available: [{ price: null }, { price: 0.3704 }] };
+  assert.deepEqual(bookQuote(r, ALCH, 'exalted'), { buy: null, sell: null });
+  const flipped = { want: EX, have: ALCH, competing: [{ price: null }, { price: 2.7 }], available: [{ price: null }, { price: 10 }] };
+  assert.deepEqual(bookQuote(flipped, ALCH, 'exalted'), { buy: null, sell: null });
+});
+
 test('bookQuote: a read of another pair is not this one', () => {
   assert.equal(bookQuote(read(FRAC, EX, 1, 2), ALCH, 'exalted'), null);
 });
