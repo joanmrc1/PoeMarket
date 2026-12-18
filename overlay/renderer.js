@@ -749,7 +749,12 @@ async function updateGiro() {
   const t = giroTarget();
   if (!giro.item) return $('#giro-result').replaceChildren();
   if (!(Number(giro.buy) > 0 && Number(giro.sell) > 0 && Number(t.amount) > 0)) {
-    return $('#giro-result').replaceChildren(el('p', { className: 'dim', textContent: 'Leia o livro deste par com F2 para ter a compra e a venda de agora (ou digite as duas).' }));
+    // After a read, say which top row the OCR missed (it does not read "1 : 1"): a deeper row is not the price.
+    const missed = [!(Number(giro.buy) > 0) && 'compra', !(Number(giro.sell) > 0) && 'venda'].filter(Boolean);
+    const text = giro.src === 'book' && missed.length
+      ? `No livro lido às ${hhmm(giro.readTs)}, a primeira linha da ${missed.join(' e da ')} não foi lida (o OCR não lê taxas como "1 : 1"). Digite ${missed.length > 1 ? 'as duas' : `a ${missed[0]}`} olhando o livro ou aperte F2 de novo.`
+      : 'Leia o livro deste par com F2 para ter a compra e a venda de agora (ou digite as duas).';
+    return $('#giro-result').replaceChildren(el('p', { className: 'dim', textContent: text }));
   }
   const seq = ++giroSeq;
   const res = await window.poe.giro(game, league, { base: giro.base, buy: Number(giro.buy), sell: Number(giro.sell),

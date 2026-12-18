@@ -186,19 +186,60 @@ export function parseBook(passes) {
   const sameCrop = (p, q) => String(p.crop) === String(q.crop);
   const found = passes.map(p => ({ p, heads: tableHeads(p.words) })).filter(f => f.heads);
   const rows = passes.flatMap(p => tableRows(p.words, tableHeads(p.words) ?? found.find(f => p.crop && sameCrop(f.p, p))?.heads));
-  // Which side of the ratio is 1, from the rows that show both numbers (or the market ratio).
-  const sides = rows.map(r => parseRatio(r.ratioText)).filter(Boolean).map(r => (r.want === 1 ? 'want' : 'have'));
+  // Which side of the ratio is 1, for a number read alone ("1.25"). The game shows the bigger number,
+  // so the side follows the price: "1 : 1.22" above 1, "1.20 : 1" below it, and one table can cross
+  // from one to the other (15/12, 18/12). A read settles it by itself when it shows both numbers or
+  // a ":" on one side of the number (": 1.54"). Otherwise, in order: the row's own settled reads;
+  // the book's order (offers get dearer going down, bids cheaper, so the side changes once); the
+  // one of x and 1/x within 10% of the nearest settled row; for a number far from 1 (1/x cannot be
+  // this table's price), the table's side, the book's, the market ratio's. Else it stays unread.
+  const settledRead = text => {
+    const both = parseRatio(text);
+    if (both) return both;
+    const w = parseRatio(text, 'want'), h = parseRatio(text, 'have');
+    return w && !h ? w : h && !w ? h : null;
+  };
+  const sidesOf = rs => rs.map(r => settledRead(r.ratioText)).filter(r => r && !(r.want === 1 && r.have === 1)).map(r => (r.want === 1 ? 'want' : 'have'));
+  const sideOf = rs => {
+    const sides = sidesOf(rs);
+    return sides.length ? (sides.filter(s => s === 'want').length >= sides.length / 2 ? 'want' : 'have') : null;
+  };
   const market = top.marketText ? parseRatio(top.marketText) : null;
-  const oneSide = sides.length
-    ? (sides.filter(s => s === 'want').length >= sides.length / 2 ? 'want' : 'have')
-    : market && (market.want === 1 ? 'want' : 'have');
+  const bookSide = sideOf(rows) ?? (market && (market.want === 1 ? 'want' : 'have'));
   const issues = [];
   const tables = { available: [], competing: [] };
   for (const table of ['available', 'competing']) {
+    const inTable = rows.filter(r => r.table === table);
+    const looseSide = sideOf(inTable) ?? bookSide;
+    // Going down: offers get dearer, so after a "1 : x" (above 1) every row is one; bids get cheaper.
+    const [upper, lower] = table === 'available' ? ['want', 'have'] : ['have', 'want'];
+    const rowSide = row => {
+      const own = sideOf(inTable.filter(r => r.row === row));
+      if (own) return own;
+      const above = sidesOf(inTable.filter(r => r.row < row)).includes(upper);
+      const below = sidesOf(inTable.filter(r => r.row > row)).includes(lower);
+      return above === below ? null : above ? upper : lower;
+    };
+    const settledPrice = row => {
+      const reads = inTable.filter(r => r.row === row).map(r => settledRead(r.ratioText)).filter(Boolean);
+      const m = majority(reads, (r, q) => same(price(r), price(q)));
+      return m && price(m);
+    };
+    const nearestPrice = row => [1, 2, 3, 4, 5].flatMap(d => [row - d, row + d]).map(settledPrice).find(p => p != null) ?? null;
+    const lone = (text, row) => {
+      const side = rowSide(row);
+      if (side) return parseRatio(text, side);
+      const options = ['want', 'have'].map(s => parseRatio(text, s)).filter(Boolean);
+      const near = nearestPrice(row);
+      const close = near ? options.filter(o => Math.abs(price(o) / near - 1) <= 0.1) : [];
+      if (close.length === 1) return close[0];
+      const r = looseSide && parseRatio(text, looseSide);
+      return r && Math.max(r.want, r.have) >= 2 ? r : null;
+    };
     for (let row = 1; row <= 6; row++) {
       const seen = rows.filter(r => r.table === table && r.row === row);
       if (!seen.length) continue;
-      const ratios = seen.map(r => parseRatio(r.ratioText, oneSide)).filter(Boolean);
+      const ratios = seen.map(r => settledRead(r.ratioText) ?? lone(r.ratioText, row)).filter(Boolean);
       const stocks = seen.map(r => parseStock(r.stockText)).filter(s => s != null);
       const ratio = majority(ratios, (r, q) => same(price(r), price(q)));
       const stock = majority(stocks, (s, q) => s === q);

@@ -203,8 +203,11 @@ test('Portuguese panel: headers, labels and a wrapped name, market ratio covered
   assert.equal(b.market, null);
   assert.deepEqual(prices(b.available), [1.18, 1.2, 1.5, 1.54, 1.67, 1.67]);
   assert.deepEqual(stocks(b.available), [17, 15, 66, 26, 30, 827]);
-  // "1 : 1.10", "1 : 1" (unread), then the other side: "1.25 : 1" (OCR "i.25 • 1")...
-  assert.deepEqual(b.competing.map(r => r.price && +r.price.toFixed(3)), [1.1, null, 0.8, 0.787, 0.752, null]);
+  // "1 : 1.10", "1 : 1" (unread), then the other side: "1.25 : 1" (OCR "i.25 • 1")... Row 1 was read
+  // only as "1.10", right where the table crosses 1: 1 : 1.10 and 1.10 : 1 both fit the book's
+  // order, so it stays unread (one side for the whole book got it right by luck). Row 6 "> 1.33 :"
+  // has its ":" after the number: 1.33 : 1.
+  assert.deepEqual(b.competing.map(r => r.price && +r.price.toFixed(3)), [null, null, 0.8, 0.787, 0.752, 0.752]);
   assert.deepEqual(b.issues, []);
 });
 
@@ -269,6 +272,17 @@ test('one-digit ratios: the harder black-on-white passes read them', () => {
   assert.deepEqual(prices(b.competing), [0.25, 0.2, 0.1429, 0.0019, 0.0018, 0.0018]);
   assert.deepEqual(stocks(b.competing), [6, 10, 6, 12, 50, 1568]);
   assert.deepEqual(prices(b.available), [0.0022, 0.0023, 0.0023, 0.0023, 0.0023, 0.0023]);
+});
+
+// Real print, 18/12 16:25 (Orbe Real / Orbe Exaltado): the offers are "1 : 1.22" (above 1 ex) and
+// the bids "1.20 : 1" (below it), so a lone "1.25" in the offers is 1 : 1.25. With one side for the
+// whole book, the bids outvoted the offers, the lone reads became 1.25 : 1 and tied row 3 out.
+// Row 1 ("1 : 1") is read by no pass.
+test('the side that is 1 is decided per table', () => {
+  const b = parseBook(fixture('regal').passes.slice(1));
+  assert.deepEqual(prices(b.available).slice(1), [1.22, 1.25, 1.3, 1.32, 1.32]);
+  assert.deepEqual(prices(b.competing), [0.8333, 0.8, 0.7519, 0.7143, 0.6993, 0.6993]);
+  assert.ok(!b.issues.some(i => /linha 3/.test(i)), b.issues.join('; '));
 });
 
 // The black-on-white passes often lose a header ("Estoque" read as "SCO tte"): their rows still
