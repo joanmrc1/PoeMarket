@@ -138,7 +138,9 @@ pequeno e fixo por volta.
 2. **Lista de pares:** preço médio, quanto o preço oscilou e volume por hora
    nas últimas 24h. Os pares com mais volume vêm primeiro. A lista **não
    mostra margem**, porque os dados da GGG não trazem a diferença real entre
-   compra e venda.
+   compra e venda. Os botões **Base** (Todas, c, ex, div) acima da lista
+   mostram só os pares da moeda com que você está girando. A escolha fica
+   guardada e não afeta o F2, que reconhece pares de qualquer base.
 3. **F2 com a aba Giro aberta:** lê o livro do par. A compra vem do topo das
    ordens de compra e a venda do topo das ofertas.
 4. **Resultado:** o menor lote em números inteiros que bate o alvo. Por
