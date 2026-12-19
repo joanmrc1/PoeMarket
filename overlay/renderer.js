@@ -776,6 +776,18 @@ async function refreshGiro() {
   giroList = list;
   giroRates = rates ?? {};
   $('#giro-status').textContent = lastHour ? `Pares das últimas 24h até ${hhmm(Date.parse(lastHour) + 3600_000)} · por volume` : 'Sem dados da GGG nesta liga ainda.';
+  renderGiroPairs();
+}
+
+// The list shows the pairs of one base, or all of them; giroList keeps them all for the F2 reads.
+const giroBase = () => localStorage.getItem(`giroBase:${game}`) ?? 'all';
+function renderGiroPairs() {
+  const bases = basesFor(game);
+  const sel = bases.includes(giroBase()) ? giroBase() : 'all';
+  $('#giro-base').replaceChildren(...[['all', 'Todas'], ...bases.map(b => [b, CUR[b]])].map(([v, text]) =>
+    el('button', { textContent: text, className: v === sel ? 'active' : '',
+      onclick: () => { localStorage.setItem(`giroBase:${game}`, v); renderGiroPairs(); } })));
+  const list = sel === 'all' ? giroList : giroList.filter(p => p.base === sel);
   const p3 = x => String(+x.toPrecision(3));
   $('#giro-pairs').replaceChildren(table(['Moeda', 'Base', 'Média', 'Oscila 24h', 'Vol/h'], list.map(p => ({
     title: `${p.name} em ${CUR[p.base]}: média por hora entre ${p3(p.low)} e ${p3(p.high)} ${CUR[p.base]} na maior parte do dia`
